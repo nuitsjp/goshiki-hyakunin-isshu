@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { ArrowLeft, ChevronRight, Lightbulb, Repeat2, Trophy, Volume2 } from 'lucide-react'
 import { Fuda, type Session } from './Arena'
+import { TrackError, useTrack } from './Track'
 import { SoundButton } from './Lobby'
 import { levels, shuffle, type Poem } from './game'
 import type { Result } from './records'
@@ -39,6 +40,8 @@ export function Practice({ cards, ids, reader, toggle, muted, exit }: Session & 
           target={target}
           cards={cards}
           reader={reader}
+          exit={exit}
+          following={queue[index + 1]?.id}
           index={index}
           count={queue.length}
           next={(correct) => {
@@ -66,23 +69,34 @@ export function Practice({ cards, ids, reader, toggle, muted, exit }: Session & 
   )
 }
 
-type QuestionProps = Pick<Session, 'reader' | 'cards'> & {
+type QuestionProps = Pick<Session, 'reader' | 'cards' | 'exit'> & {
+  following?: number
   target: Poem
   index: number
   count: number
   next: (correct: boolean) => void
 }
 
-function Question({ target, cards, reader, index, count, next }: QuestionProps) {
+function Question({ target, cards, reader, index, count, next, following, exit }: QuestionProps) {
   const [options] = useState(() => choices(target, cards))
   const [hint, setHint] = useState(false)
   const [selection, setSelection] = useState<number>()
   const correct = selection === target.id
 
-  useEffect(() => {
-    reader.play(target.id)
+  const { ready, failed, retry } = useTrack(reader, target.id, following)
+  useLayoutEffect(() => {
+    if (!ready) return
+    reader.play()
     return () => reader.stop()
-  }, [reader, target])
+  }, [reader, ready])
+
+  if (failed) return <TrackError retry={retry} exit={exit} />
+  if (!ready)
+    return (
+      <p className="message" role="status">
+        読み上げを準備しています…
+      </p>
+    )
 
   function choose(id: number) {
     setSelection(id)
@@ -115,7 +129,7 @@ function Question({ target, cards, reader, index, count, next }: QuestionProps) 
         </>
       ) : (
         <div className={s.actions}>
-          <button type="button" className="secondary" onClick={() => reader.play(target.id)}>
+          <button type="button" className="secondary" onClick={() => reader.play()}>
             <Volume2 />
             もう一度聞く
           </button>

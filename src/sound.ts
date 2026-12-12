@@ -1,7 +1,9 @@
 export class Reader {
   private context = new AudioContext()
   private volume = this.context.createGain()
-  private buffers = new Map<number, AudioBuffer>()
+  private controller = new AbortController()
+  private buffer!: AudioBuffer
+  private next?: { id: number; audio: Promise<AudioBuffer> }
   private current?: AudioBufferSourceNode
   private start = 0
 
@@ -9,15 +11,23 @@ export class Reader {
     this.volume.connect(this.context.destination)
   }
 
-  async load(ids: number[]) {
-    const ready = this.resume()
-    const tracks = ids.map(async (id) => {
-      const url = `/voice/${String(id).padStart(3, '0')}.mp3`
-      const response = await fetch(url)
-      if (!response.ok) throw new Error(url)
-      this.buffers.set(id, await this.context.decodeAudioData(await response.arrayBuffer()))
-    })
-    await Promise.all([ready, ...tracks])
+  private async decode(id: number) {
+    const url = `/voice/${String(id).padStart(3, '0')}.mp3`
+    const response = await fetch(url, { signal: this.controller.signal })
+    if (!response.ok) throw new Error(url)
+    const data = await response.arrayBuffer()
+    this.controller.signal.throwIfAborted()
+    return this.context.decodeAudioData(data)
+  }
+
+  async load(id: number, next?: number) {
+    const current = this.next?.id === id ? this.next.audio : this.decode(id)
+    this.next = undefined
+    this.buffer = await current
+    this.controller.signal.throwIfAborted()
+    if (next) this.next = { id: next, audio: this.decode(next) }
+    // 次の歌を使うときに同じPromiseを待ってエラーを通知する。
+    this.next?.audio.catch(() => {})
   }
 
   get elapsed() {
@@ -29,10 +39,10 @@ export class Reader {
     this.current = undefined
   }
 
-  play(id: number) {
+  play() {
     this.stop()
     const source = this.context.createBufferSource()
-    source.buffer = this.buffers.get(id) as AudioBuffer
+    source.buffer = this.buffer
     source.connect(this.volume)
     this.current = source
     this.start = this.context.currentTime
@@ -64,6 +74,7 @@ export class Reader {
     return this.context.resume()
   }
   close() {
+    this.controller.abort()
     return this.context.close()
   }
 }

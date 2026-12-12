@@ -21,6 +21,6 @@ export function mockReader() {
     cue: vi.fn(),
     mute: vi.fn(),
     close: vi.fn(),
-    load: vi.fn(),
+    load: vi.fn(async () => {}),
   } satisfies Pick<Reader, keyof Reader>
 }

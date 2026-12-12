@@ -29,24 +29,29 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('必要な札だけを取得し、再生位置と字幕の時計を同じにする', async () => {
   const { player, audio, source, tone, gain } = create()
-  await player.load([1, 100])
-  expect(fetch).toHaveBeenCalledWith('/voice/001.mp3')
-  expect(fetch).toHaveBeenCalledWith('/voice/100.mp3')
-  expect(audio.decodeAudioData).toHaveBeenCalledTimes(2)
+  await player.load(1, 100)
+  expect(fetch).toHaveBeenCalledWith(
+    '/voice/001.mp3',
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  )
+  expect(fetch).toHaveBeenCalledWith('/voice/100.mp3', expect.anything())
   player.mute(true)
   expect(gain.gain.value).toBe(0)
   player.mute(false)
   expect(gain.gain.value).toBe(1)
-  player.play(1)
+  player.play()
   audio.currentTime += 1
   expect(player.elapsed).toBe(1000)
-  player.play(100)
+  await player.load(100)
+  expect(audio.decodeAudioData).toHaveBeenCalledTimes(2)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  player.play()
   expect(source.stop).toHaveBeenCalledTimes(1)
   expect(player.elapsed).toBe(0)
   player.pause()
   expect(audio.suspend).toHaveBeenCalled()
   player.resume()
-  expect(audio.resume).toHaveBeenCalledTimes(2)
+  expect(audio.resume).toHaveBeenCalledTimes(1)
   player.cue('player')
   expect(tone.frequency.value).toBeGreaterThan(500)
   player.cue('cpu')
@@ -54,12 +59,40 @@ it('必要な札だけを取得し、再生位置と字幕の時計を同じに�
   expect(tone.frequency.value).toBeLessThan(300)
   player.stop()
   expect(source.stop).toHaveBeenCalledTimes(2)
+  const signal = vi.mocked(fetch).mock.calls[0][1]?.signal
   player.close()
+  expect(signal?.aborted).toBe(true)
   expect(audio.close).toHaveBeenCalled()
+})
+
+it('先読みの失敗はその歌を使うときに伝える', async () => {
+  const { player } = create()
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(new ArrayBuffer(2)))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+  await player.load(2, 3)
+  await expect(player.load(3, 4)).rejects.toThrow('003.mp3')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await player.load(3, 4)
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
+    '/voice/002.mp3',
+    '/voice/003.mp3',
+    '/voice/003.mp3',
+    '/voice/004.mp3',
+  ])
+})
+
+it('終了したときは遅れて受け取った音声をデコードしない', async () => {
+  const { player, audio } = create()
+  const loading = player.load(1, 2)
+  player.close()
+  await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  expect(audio.decodeAudioData).not.toHaveBeenCalled()
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 it('音声が取得できないときは読み込みを中止する', async () => {
   const { player } = create()
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
-  await expect(player.load([67])).rejects.toThrow('067.mp3')
+  await expect(player.load(67)).rejects.toThrow('067.mp3')
 })

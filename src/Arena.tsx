@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Hand, Pause, Play, SkipForward, Timer } from 'lucide-react'
 import { advance, createGame, decide, levels, prefix, regulation, type Game, type Poem } from './game'
 import { Modal, SoundButton } from './Lobby'
 import type { Reader } from './sound'
+import { TrackError, useTrack } from './Track'
 import type { Result } from './records'
 import s from './Arena.module.css'
 
@@ -91,12 +92,12 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
   const decider = game.rounds.length === regulation
   const settled = !!game.taken || timeout
 
-  function read(card: Poem) {
-    setSeconds(0)
-    setLine('…')
-    setTimeoutFlag(false)
-    reader.play(card.id)
-  }
+  const { ready, failed, retry } = useTrack(reader, target.id, game.remaining[1]?.id)
+  useLayoutEffect(() => {
+    if (memorizing || !ready) return
+    reader.play()
+    return () => reader.stop()
+  }, [memorizing, ready, reader])
 
   function pause() {
     reader.pause()
@@ -120,7 +121,8 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
       })
     } else {
       setGame(updated)
-      read(updated.remaining[0])
+      setLine('…')
+      setTimeoutFlag(false)
     }
   }
 
@@ -134,7 +136,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
   }
   function select(id: number) {
     if (memorizing) setPeek(game.board.find((p) => p.id === id))
-    else judge(reader.elapsed, id)
+    else if (ready) judge(reader.elapsed, id)
   }
 
   const tick = useEffectEvent(() => {
@@ -145,29 +147,33 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
       next(state)
       return
     }
+    if (state.taken || timeout) return
     if (over) setTimeoutFlag(true)
-    setLine(subtitle(target, elapsed))
+    else setLine(subtitle(target, elapsed))
   })
 
-  const start = useEffectEvent(() => read(target))
   useEffect(() => {
-    if (paused) return
+    if (paused || failed) return
     if (!memorizing) {
+      if (!ready) return
       const timer = window.setInterval(tick, 40)
       return () => window.clearInterval(timer)
     }
     const end = performance.now() + memoryLeft.current
-    const alarm = window.setTimeout(start, memoryLeft.current)
     const timer = window.setInterval(
       () => setSeconds(Math.max(1, Math.ceil((end - performance.now()) / 1000))),
       200,
     )
+    const alarm = window.setTimeout(() => {
+      window.clearInterval(timer)
+      setSeconds(0)
+    }, memoryLeft.current)
     return () => {
       memoryLeft.current = end - performance.now()
       window.clearInterval(timer)
       window.clearTimeout(alarm)
     }
-  }, [paused, memorizing])
+  }, [paused, memorizing, ready, failed])
 
   const onHidden = useEffectEvent(() => {
     if (document.hidden) pause()
@@ -177,6 +183,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
     return () => document.removeEventListener('visibilitychange', onHidden)
   }, [])
 
+  if (failed) return <TrackError retry={retry} exit={exit} />
   return (
     <main className={s.arena}>
       <div className={s.frame}>
@@ -209,7 +216,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
                 select={select}
                 reverse={i < 10}
                 status={status}
-                disabled={!memorizing && (settled || game.skip.player || !!game.wrong.player)}
+                disabled={!memorizing && (!ready || settled || game.skip.player || !!game.wrong.player)}
               />
             )
           })}
@@ -244,7 +251,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
                   </>
                 )}
               </div>
-              <button type="button" className="primary" onClick={() => read(target)}>
+              <button type="button" className="primary" onClick={() => setSeconds(0)}>
                 <Play size={19} />
                 暗記を終える
               </button>
@@ -252,7 +259,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
           ) : (
             <div className={s.reader}>
               <strong role="status" className={s.status} data-taken={game.taken}>
-                {feedback(game, timeout)}
+                {ready ? feedback(game, timeout) : '読み上げを準備しています…'}
               </strong>
               <div className={s.words}>
                 <strong>{settled ? `決まり字　${prefix(game.remaining)}` : line}</strong>

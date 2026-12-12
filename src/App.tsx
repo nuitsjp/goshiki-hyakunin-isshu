@@ -19,7 +19,7 @@ export function App({ poems }: { poems: Poem[] }) {
 
   useEffect(() => {
     loadResults()
-      .then(setResults)
+      .then((history) => setResults((current) => [...current, ...history]))
       .catch(() => setStorageProblem(true))
   }, [])
 
@@ -37,8 +37,7 @@ export function App({ poems }: { poems: Poem[] }) {
     try {
       voice = new Reader()
       voice.mute(muted)
-      const deck = poems.filter((card) => card.color === request.color)
-      await voice.load(request.ids ?? deck.map((card) => card.id))
+      await voice.resume()
       setScreen({ reader: voice })
     } catch {
       voice?.close()
@@ -75,7 +74,7 @@ export function App({ poems }: { poems: Poem[] }) {
     if (screen === 'error')
       return (
         <main className="message">
-          <p role="alert">音声を読み込めませんでした。通信を確認してもう一度お試しください。</p>
+          <p role="alert">音声を再生できませんでした。端末の設定を確認してください。</p>
           <button type="button" className="secondary" onClick={home}>
             ホームに戻る
           </button>
