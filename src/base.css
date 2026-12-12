@@ -1,5 +1,17 @@
-@import "@fontsource/shippori-mincho/700.css";
-@import "@fontsource/zen-kaku-gothic-new/500.css";
+@font-face {
+  font-family: "Shippori Mincho";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./fonts/shippori-mincho-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./fonts/zen-kaku-gothic-new-500.woff2") format("woff2");
+}
 
 :root {
   --ink: #222b3d;

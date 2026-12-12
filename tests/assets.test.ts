@@ -18,6 +18,13 @@ it('各歌に対応する音声と拍の境界があり、決まり字と下の�
   }
 })
 
+it('最初の画面で使う大きな挿絵をHTMLから先に読み込む', () => {
+  const html = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html')
+  const image = html.querySelector('link[rel="preload"][as="image"]')?.getAttribute('href')
+  expect(image).toBe('/uta.webp')
+  expect(readFileSync('src/Lobby.module.css', 'utf8')).toContain(`url("${image}")`)
+})
+
 it('ビルドした配信物の中に音声のクレジットが含まれる', () => {
   const settings = JSON.parse(readFileSync('firebase.json', 'utf8'))
   expect(settings.hosting.public).toBe('dist')
