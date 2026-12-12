@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, Lightbulb, Volume2 } from 'lucide-react'
-import { Fuda, type Session } from './Arena'
+import { Fuda, usePlayback, type Session } from './Arena'
 import { TrackError, useTrack } from './Track'
-import { SoundButton } from './Lobby'
+import { Modal, SoundButton } from './Lobby'
 import { shuffle, type Poem } from './game'
 import type { Answer } from './records'
 import s from './Study.module.css'
@@ -113,11 +113,7 @@ function Question({ target, cards, reader, index, count, next, following, exit, 
   const correct = selection === target.id
 
   const { ready, failed, retry } = useTrack(reader, target.id, following)
-  useLayoutEffect(() => {
-    if (!ready) return
-    reader.play()
-    return () => reader.stop()
-  }, [reader, ready])
+  const { paused, resume } = usePlayback(reader, ready)
 
   if (failed) return <TrackError retry={retry} exit={exit} />
   if (!ready)
@@ -165,7 +161,7 @@ function Question({ target, cards, reader, index, count, next, following, exit, 
               key={card.id}
               card={card}
               select={choose}
-              disabled={selection !== undefined}
+              disabled={paused || selection !== undefined}
               status={status}
             />
           )
@@ -199,6 +195,16 @@ function Question({ target, cards, reader, index, count, next, following, exit, 
             ヒント
           </button>
         </div>
+      )}
+      {paused && (
+        <Modal title="一時停止" close={resume}>
+          <button type="button" className="primary" onClick={resume}>
+            再開する
+          </button>
+          <button type="button" className="secondary" onClick={exit}>
+            ホームに戻る
+          </button>
+        </Modal>
       )}
     </section>
   )

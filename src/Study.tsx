@@ -19,9 +19,8 @@ export function Results({ result, cards, history, nextLevel, repeat, home, study
   const { color, level, won, rounds, player, cpu } = result
   const current = [result, ...history]
   const marks = book(cards, current)
-  const lost = reviewIds(marks).filter(
-    (id) => rounds.some((r) => r.id === id && !r.taken && !r.skipped) || result.decider?.id === id,
-  )
+  const played = result.decider ? [...rounds, result.decider] : rounds
+  const lost = reviewIds(marks).filter((id) => played.some((r) => r.id === id && !r.taken && !r.skipped))
   const { early, average, faults } = stats(cards, result)
   const previous = battles(history).find((match) => match.color === color)
   const last = previous && stats(cards, previous)

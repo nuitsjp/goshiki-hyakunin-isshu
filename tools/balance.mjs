@@ -48,7 +48,7 @@ function play(cards, level, memory, profile, random) {
     const when = Math.round(base + min + random() * (max - min))
     const selected = random() < profile[4] ? game.remaining[1].id : id
     const state = decide(game, when, selected)
-    game = advance(decide(state, Math.max(when, game.move.at)), random)
+    game = advance(decide(state, Math.max(when, game.move.at + 1)), random)
   }
   return {
     color: cards[0].color,

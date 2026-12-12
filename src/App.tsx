@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
 import { Results } from './Study'
@@ -163,7 +163,9 @@ function Play({ poems, family }: { poems: Poem[]; family: ReturnType<typeof useF
           poems.filter((card) => card.color === request.color),
           current,
         )
-      setScreen({ reader: voice, level, automatic: fixed === undefined })
+      // 開始操作への応答を優先し、20枚の配札は中断できる更新にする。
+      const next = { reader: voice, level, automatic: fixed === undefined }
+      startTransition(() => setScreen(next))
     } catch {
       voice?.close()
       setScreen('error')

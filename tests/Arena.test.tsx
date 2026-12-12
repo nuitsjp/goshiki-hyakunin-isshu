@@ -20,8 +20,7 @@ const tick = (amount: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(amount)
   })
-async function setup(cards = poems, level = 100) {
-  const reader = mockReader()
+async function setup(cards = poems, level = 100, reader = mockReader()) {
   const done = vi.fn()
   const exit = vi.fn()
   await act(async () => {
@@ -81,6 +80,35 @@ it('タップ、お手つき、1回休み、相手の獲得が盤面に反映さ
   expect(reader.play).toHaveBeenCalledTimes(3)
 })
 
+it('暗記の秒数や字幕だけが変わる間は取り札を描画し直さず、入力は最新の状態で判定する', async () => {
+  const id = vi.fn(() => poems[2].id)
+  const cards = [...poems]
+  cards[2] = {
+    ...poems[2],
+    get id() {
+      return id()
+    },
+  }
+  const { reader } = await setup(cards)
+  id.mockClear()
+  await tick(1000)
+  expect(screen.getByText('59秒')).toBeTruthy()
+  expect(id).not.toHaveBeenCalled()
+  click('暗記を終える')
+  id.mockClear()
+  reader.elapsed = 220
+  await tick(40)
+  expect(screen.getByText('あ')).toBeTruthy()
+  reader.elapsed = 440
+  await tick(40)
+  expect(screen.getByText('あの')).toBeTruthy()
+  expect(id).not.toHaveBeenCalled()
+  click('あのふだ')
+  await next()
+  click('いのふだ')
+  expect(screen.getByText('あなたが取りました')).toBeTruthy()
+})
+
 it('17首の対戦を最後まで進め、結果を一度だけ渡す', async () => {
   const { reader, done } = await setup()
   click('暗記を終える')
@@ -93,6 +121,26 @@ it('17首の対戦を最後まで進め、結果を一度だけ渡す', async ()
   }
   expect(done).toHaveBeenCalledOnce()
   expect(done.mock.calls[0][0]).toMatchObject({ player: 17, cpu: 0, won: true, level: 100, color: '青' })
+})
+
+it.each([' ', 'Enter'])('「%s」は押した時点で判定し、長押しや別の指のタップを無視する', async (key) => {
+  const { reader } = await setup()
+  click('暗記を終える')
+  const card = screen.getByRole('button', { name: 'あのふだ' })
+  const other = screen.getByRole('button', { name: 'いのふだ' })
+  fireEvent.pointerDown(other, { button: 0, isPrimary: false })
+  fireEvent.pointerDown(other, { button: 2, isPrimary: true })
+  fireEvent.keyDown(other, { key, repeat: true })
+  expect(fireEvent.keyDown(other, { key: 'Tab' })).toBe(true)
+  expect(reader.cue).not.toHaveBeenCalled()
+  reader.elapsed = 990
+  const allowDefault = fireEvent.keyDown(card, { key })
+  reader.elapsed = 1100
+  await tick(40)
+  fireEvent.keyUp(card, { key })
+  expect(reader.cue).toHaveBeenCalledExactlyOnceWith('player')
+  expect(allowDefault).toBe(false)
+  expect(screen.getByText('あなたが取りました')).toBeTruthy()
 })
 
 it('両者のお手つきで17首目が同点になると、決定戦の1枚を得点に足さずに勝者を記録する', async () => {
@@ -134,6 +182,49 @@ it('他のタブを開くと自動で中断する', async () => {
   fireEvent(document, new Event('visibilitychange'))
   expect(reader.pause).toHaveBeenCalledOnce()
   expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+it('履歴を待つ間に他のタブへ移っても、戻って再開するまで暗記時間を減らさない', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  const { reader } = await setup()
+  await tick(61000)
+  hidden.mockReturnValue(false)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(reader.pause).toHaveBeenCalledOnce()
+  expect(reader.play).not.toHaveBeenCalled()
+  expect(screen.getByText('60秒')).toBeTruthy()
+  click('再開する')
+  await tick(1000)
+  expect(screen.getByText('59秒')).toBeTruthy()
+})
+
+it('中断中に音声が届いたときは再開を待ち、再度中断しても歌の先頭に戻らない', async () => {
+  const reader = mockReader()
+  let ready!: () => void
+  reader.load.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      ready = resolve
+    }),
+  )
+  await setup(poems, 100, reader)
+  click('暗記を終える')
+  click('一時停止')
+  await act(async () => ready())
+  expect(reader.play).not.toHaveBeenCalled()
+  click('再開する')
+  expect(reader.play).toHaveBeenCalledOnce()
+  reader.elapsed = 220
+  await tick(40)
+  click('一時停止')
+  const card = screen.getByRole('button', { name: 'あのふだ' })
+  expect((card as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.pointerDown(card, { button: 0, isPrimary: true })
+  expect(reader.cue).not.toHaveBeenCalled()
+  click('再開する')
+  expect(reader.play).toHaveBeenCalledOnce()
+  expect(reader.stop).not.toHaveBeenCalled()
+  click('あのふだ')
+  expect(reader.cue).toHaveBeenCalledWith('player')
 })
 
 it('初心者は音声の終わりからさらに札を探せる。相手より早いタップなら自分の点になる', async () => {

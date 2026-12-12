@@ -109,3 +109,29 @@ it('初戦で1枚も取れなかったときは次の目標を示し、1回休�
   click('取れなかった札を練習')
   expect(study).toHaveBeenCalledWith([1])
 })
+
+it('以前に間違えた札でも、同点決定戦で1回休みなら今回の取り逃しに含めない', () => {
+  const result = {
+    color: '青',
+    level: 1,
+    won: false,
+    player: 0,
+    cpu: 0,
+    rounds: [{ id: 1, taken: false, ms: null, fault: true }],
+    decider: { id: 2, taken: false, ms: null, fault: false, skipped: true },
+  }
+  const study = vi.fn()
+  render(
+    <Results
+      result={result}
+      cards={poems}
+      repeat={vi.fn()}
+      home={vi.fn()}
+      study={study}
+      history={[{ color: '青', id: 2, correct: false, hint: false, ms: 1000, at: 1 }]}
+      nextLevel={1}
+    />,
+  )
+  click('取れなかった札を練習')
+  expect(study).toHaveBeenCalledWith([1])
+})

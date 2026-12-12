@@ -151,7 +151,8 @@ export function decide(game: Game, ms: number, selected?: number) {
   if (selected !== undefined && ms < timeoutAt(game)) {
     state = touch(state, 'player', selected, ms)
   }
-  return ms === at ? touch(state, 'cpu', id, at) : state
+  // タイマー通知の直後にも同じ音声時刻の入力が届く。時刻が進むまでは同着を優先する。
+  return selected !== undefined && ms === at ? touch(state, 'cpu', id, at) : state
 }
 
 export function timeoutAt(game: Game): number {

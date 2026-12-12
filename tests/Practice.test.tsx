@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Practice } from '../src/Practice'
 import { mockReader, poems } from './fixture'
@@ -65,6 +65,66 @@ it('全20枚の練習を開始できる', async () => {
     />,
   )
   expect(await screen.findByText('1 / 20 首目')).toBeTruthy()
+})
+
+it('タブを離れたら練習の読み上げと計測を一時停止し、同じ位置から再開する', async () => {
+  const reader = mockReader()
+  const onAnswer = vi.fn()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  render(
+    <Practice
+      cards={poems}
+      ids={[1]}
+      exit={vi.fn()}
+      reader={reader}
+      muted={false}
+      toggle={vi.fn()}
+      onAnswer={onAnswer}
+      battle={vi.fn()}
+    />,
+  )
+  await screen.findByText('1 / 1 首目')
+  reader.elapsed = 400
+  click('もう一度聞く')
+  hidden.mockReturnValue(true)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(reader.pause).toHaveBeenCalledOnce()
+  hidden.mockReturnValue(false)
+  fireEvent(document, new Event('visibilitychange'))
+  const card = screen.getByRole('button', { name: 'あのふだ' })
+  expect((card as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.pointerDown(card, { button: 0, isPrimary: true })
+  expect(onAnswer).not.toHaveBeenCalled()
+  expect(reader.resume).not.toHaveBeenCalled()
+  click('再開する')
+  expect(reader.resume).toHaveBeenCalledOnce()
+  expect(reader.play).toHaveBeenCalledTimes(2)
+  reader.elapsed = 220
+  click('あのふだ')
+  expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ ms: 620, correct: true }))
+})
+
+it('画面を離れたまま練習の準備が完了しても、再生せずに終了できる', async () => {
+  const reader = mockReader()
+  const exit = vi.fn()
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  await act(async () => {
+    render(
+      <Practice
+        cards={poems}
+        ids={[1]}
+        exit={exit}
+        reader={reader}
+        muted={false}
+        toggle={vi.fn()}
+        onAnswer={vi.fn()}
+        battle={vi.fn()}
+      />,
+    )
+  })
+  expect(reader.play).not.toHaveBeenCalled()
+  click('ホームに戻る')
+  expect(exit).toHaveBeenCalledOnce()
 })
 
 it('回答時に一度だけ回答記録を即時通知し、ヒント利用を記録する', async () => {

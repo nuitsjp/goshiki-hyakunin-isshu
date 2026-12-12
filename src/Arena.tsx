@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Hand, Pause, Play, SkipForward, Timer } from 'lucide-react'
 import {
   advance,
@@ -27,6 +27,44 @@ export type Session = {
 
 type Match = Session & { level: number; done: (result: Result) => void }
 
+export function usePlayback(reader: Session['reader'], ready: boolean) {
+  const [paused, setPaused] = useState(() => document.hidden)
+  const started = useRef(false)
+
+  useEffect(() => {
+    function onHidden() {
+      if (document.hidden) setPaused(true)
+    }
+    document.addEventListener('visibilitychange', onHidden)
+    onHidden()
+    return () => document.removeEventListener('visibilitychange', onHidden)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (paused) reader.pause()
+  }, [reader, paused])
+
+  // 中断中に届いた歌だけ再開時に開始し、途中の歌は再生位置を保つ。
+  useLayoutEffect(() => {
+    if (!ready || paused || started.current) return
+    reader.play()
+    started.current = true
+  }, [reader, ready, paused])
+  useLayoutEffect(() => {
+    if (!ready) return
+    return () => {
+      if (started.current) reader.stop()
+      started.current = false
+    }
+  }, [reader, ready])
+
+  function resume() {
+    reader.resume()
+    setPaused(false)
+  }
+  return { paused, pause: () => setPaused(true), resume }
+}
+
 export function Fuda({
   card,
   select,
@@ -51,7 +89,12 @@ export function Fuda({
       data-state={status}
       disabled={disabled}
       onPointerDown={(event) => {
-        if (event.button === 0 && event.isPrimary) select(card.id)
+        if (!disabled && event.button === 0 && event.isPrimary) select(card.id)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        if (!disabled && !event.repeat) select(card.id)
       }}
       onClick={(event) => {
         if (event.detail === 0) select(card.id)
@@ -64,6 +107,38 @@ export function Fuda({
     </button>
   )
 }
+
+type BoardProps = {
+  game: Game
+  select: (id: number) => void
+  peek?: Poem
+  settled: boolean
+  disabled: boolean
+}
+
+const Board = memo(function Board({ game, select, peek, settled, disabled }: BoardProps) {
+  return (
+    <section className={s.board} aria-label="取り札">
+      {game.board.map((card, i) => {
+        if (!game.remaining.includes(card)) return <span key={card.id} className={s.empty} />
+        let status: string | undefined
+        if (peek === card) status = 'peek'
+        if (game.wrong.player === card.id || game.wrong.cpu === card.id) status = 'wrong'
+        if (settled && game.remaining[0] === card) status = game.taken ?? 'answer'
+        return (
+          <Fuda
+            key={card.id}
+            card={card}
+            select={select}
+            reverse={i < 10}
+            status={status}
+            disabled={disabled}
+          />
+        )
+      })}
+    </section>
+  )
+})
 
 function subtitle(card: Poem, elapsed: number) {
   const { ends, lower } = card.timing
@@ -91,7 +166,6 @@ function feedback(game: Game, finished: boolean) {
 
 export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match) {
   const [game, setGame] = useState(() => createGame(cards, level))
-  const [paused, setPaused] = useState(false)
   const [seconds, setSeconds] = useState(60)
   const memoryLeft = useRef(60_000)
   const [peek, setPeek] = useState<Poem>()
@@ -103,20 +177,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
   const settled = !!game.taken || timeout
 
   const { ready, failed, retry } = useTrack(reader, target.id, game.remaining[1]?.id)
-  useLayoutEffect(() => {
-    if (memorizing || !ready) return
-    reader.play()
-    return () => reader.stop()
-  }, [memorizing, ready, reader])
-
-  function pause() {
-    reader.pause()
-    setPaused(true)
-  }
-  function resume() {
-    reader.resume()
-    setPaused(false)
-  }
+  const { paused, pause, resume } = usePlayback(reader, !memorizing && ready)
 
   function next(current: Game) {
     const updated = advance(current)
@@ -137,18 +198,24 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
     }
   }
 
-  function judge(ms: number, id?: number) {
-    const state = decide(game, ms, id)
-    if (state !== game) {
-      reader.cue(state.taken ?? 'fault')
-      setGame(state)
-    }
-    return state
-  }
-  function select(id: number) {
-    if (memorizing) setPeek(game.board.find((p) => p.id === id))
-    else if (ready) judge(reader.elapsed, id)
-  }
+  const judge = useCallback(
+    (ms: number, id?: number) => {
+      const state = decide(game, ms, id)
+      if (state !== game) {
+        reader.cue(state.taken ?? 'fault')
+        setGame(state)
+      }
+      return state
+    },
+    [game, reader],
+  )
+  const select = useCallback(
+    (id: number) => {
+      if (memorizing) setPeek(game.board.find((p) => p.id === id))
+      else if (ready) judge(reader.elapsed, id)
+    },
+    [memorizing, game.board, ready, judge, reader],
+  )
 
   const tick = useEffectEvent(() => {
     const elapsed = reader.elapsed
@@ -185,15 +252,8 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
     }
   }, [paused, memorizing, ready, failed])
 
-  const onHidden = useEffectEvent(() => {
-    if (document.hidden) pause()
-  })
-  useEffect(() => {
-    document.addEventListener('visibilitychange', onHidden)
-    return () => document.removeEventListener('visibilitychange', onHidden)
-  }, [])
-
   if (failed) return <TrackError retry={retry} exit={exit} />
+  const disabled = paused || (!memorizing && (!ready || settled || game.skip.player || !!game.wrong.player))
   return (
     <main className={s.arena}>
       <div className={s.frame}>
@@ -212,25 +272,13 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
             </button>
           </div>
         </header>
-        <section className={s.board} aria-label="取り札">
-          {game.board.map((card, i) => {
-            if (!game.remaining.includes(card)) return <span key={card.id} className={s.empty} />
-            let status: string | undefined
-            if (memorizing && peek === card) status = 'peek'
-            if (game.wrong.player === card.id || game.wrong.cpu === card.id) status = 'wrong'
-            if (settled && target === card) status = game.taken ?? 'answer'
-            return (
-              <Fuda
-                key={card.id}
-                card={card}
-                select={select}
-                reverse={i < 10}
-                status={status}
-                disabled={!memorizing && (!ready || settled || game.skip.player || !!game.wrong.player)}
-              />
-            )
-          })}
-        </section>
+        <Board
+          game={game}
+          select={select}
+          peek={memorizing ? peek : undefined}
+          settled={settled}
+          disabled={disabled}
+        />
         <aside className={s.side}>
           <div className={s.scores}>
             <div>

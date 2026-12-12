@@ -12,7 +12,7 @@ const high = () => 0.9999
 const low = () => 0
 const start = () => createGame(cards, 100, high)
 const take = (g: Game) => decide(g, 300, g.remaining[0].id)
-const cpu = (g: Game) => decide(g, g.move.at)
+const cpu = (g: Game) => decide(g, g.move.at + 1)
 const next = (g: Game) => advance(g, high)
 
 describe('配札と読み', () => {
@@ -72,6 +72,14 @@ describe('配札と読み', () => {
 })
 
 describe('一首ごとの判定', () => {
+  it('同じ再生時刻のタイマー処理が入力より先でも、同時ならプレイヤーが取る', () => {
+    const game = start()
+    const at = game.move.at
+    const tick = decide(game, at)
+    expect(decide(tick, at, game.remaining[0].id).taken).toBe('player')
+    expect(decide(tick, at + 1).taken).toBe('cpu')
+  })
+
   it('先に触れた側だけに加点し、タイマー通知が遅れても時刻順に判定する', () => {
     const game = start()
     expect(decide(game, -1, 1)).toBe(game)
@@ -105,7 +113,7 @@ describe('一首ごとの判定', () => {
   })
 
   it('休み中の相手の代わりに時間切れ後に取ることはできない', () => {
-    const game = next(decide({ ...start(), move: { id: 4, at: 600 } }, 600))
+    const game = next(cpu({ ...start(), move: { id: 4, at: 600 } }))
     expect(game.skip.cpu).toBe(true)
     expect(decide(game, 3000, 2).taken).toBe('player')
     expect(decide(game, 7001, 2).taken).toBeNull()

@@ -21,6 +21,19 @@ async function _turns(page) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
     await tab.addInitScript(() => {
       window.samples = []
+      // 札のDOM更新とは別に、対戦開始から結果表示までの描画を含む操作時間を調べる。
+      window.slowestEvent = 0
+      window.shiftSum = 0
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.interactionId) window.slowestEvent = Math.max(window.slowestEvent, entry.duration)
+        }
+      }).observe({ type: 'event', durationThreshold: 16 })
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) window.shiftSum += entry.value
+        }
+      }).observe({ type: 'layout-shift' })
       let tapped
       document.addEventListener(
         'click',
@@ -55,9 +68,13 @@ async function _turns(page) {
       await tap(i === 16 ? '結果を見る' : '次の歌へ')
     }
     await tab.getByText('あなたの勝ち！').waitFor({ timeout: 1800 })
-    const taps = await tab.evaluate(() => window.samples)
-    if (taps.length !== 17) throw new Error(JSON.stringify(taps))
-    return { taps }
+    // 最後のタップに対する描画後、計測結果が届くまで待つ。
+    const result = await tab.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return { taps: window.samples, slowestEvent: window.slowestEvent, shiftSum: window.shiftSum }
+    })
+    if (result.taps.length !== 17 || !result.slowestEvent) throw new Error(JSON.stringify(result))
+    return result
   } finally {
     await ctx.close()
   }
