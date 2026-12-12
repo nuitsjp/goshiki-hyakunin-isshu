@@ -2,25 +2,34 @@
   "name": "goshiki-hyakunin-isshu",
   "private": true,
   "version": "0.0.0",
+  "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "all": "npm run lint && npm test",
-    "lint": "npm run lint:js && npm run lint:css && npm run lint:html",
-    "lint:js": "eslint \"src/js/**/*.js\" \"tests/**/*.js\"",
-    "lint:css": "stylelint \"src/css/**/*.css\"",
-    "lint:html": "htmlhint \"src/**/*.html\""
-  },
-  "devDependencies": {
-    "@vitest/coverage-v8": "1.6.0",
-    "eslint": "8.57.0",
-    "htmlhint": "1.1.4",
-    "jsdom": "24.0.0",
-    "stylelint": "16.7.0",
-    "stylelint-config-standard": "36.0.0",
-    "vitest": "1.6.0"
+    "lint": "biome lint src tests",
+    "all": "npm run lint && npm run test:coverage && npm run build"
   },
   "dependencies": {
-    "firebase": "^12.7.0"
+    "@fontsource/shippori-mincho": "5.3.1",
+    "@fontsource/zen-kaku-gothic-new": "5.3.2",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.2.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   }
 }

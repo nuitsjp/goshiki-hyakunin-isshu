@@ -1,61 +1,75 @@
-# 五色百人一首 決まり字クイズ
+# かるた日和　五色百人一首
 
-[![test](https://github.com/nuitsjp/goshiki-hyakunin-isshu/actions/workflows/test.yml/badge.svg)](https://github.com/nuitsjp/goshiki-hyakunin-isshu/actions/workflows/test.yml)
+五色各20首を使って、コンピューターと対戦したり、下の句を四択で練習したりできるWebアプリです。パソコン・タブレット・スマートフォンで動作します。
 
-公開URL: https://goshiki-hyakunin-isshu.web.app
+## ローカルで遊ぶ
 
-五色百人一首（青・ピンク・黄・緑・オレンジ）の決まり字を覚えるための学習Webアプリケーションです。
+Node.js 24 と npm を使います。音声は収録済みなので、音声合成環境やFirebaseの設定は不要です。
 
-## 概要
-
-このアプリは、五色百人一首の各色（20首ずつ）の問題を4択クイズ形式で出題します。とくに「決まり字」を効率よく覚えることに重点を置いており、ヒント機能や統計情報を活用して学習の進捗を管理できます。
-
-## 開発・テスト
-
-テストの実行にはNode.jsとnpmが必要です。
-
-```bash
-npm install
-npm test
+```powershell
+npm ci
+npm run dev
 ```
 
-静的解析（JS/HTML/CSS）は以下で実行できます。
+表示されたURLをブラウザーで開きます。音声をオフにしても、上の句が読み上げに合わせて表示されます。
 
-```bash
-npm run lint
+## 対戦
+
+1. 札の色と相手の強さを選び、「対戦をはじめる」を押します。
+2. 60秒の暗記時間に札を押すと、決まり字と上の句を確認できます。「暗記を終える」で短縮できます。
+3. 読み上げに合う下の句を、相手より早くタップ・クリックします。キーボードではTabで札に移動し、Enterかスペースで選択できます。相手側の10枚も取れます。
+4. 17首で集計します。同点なら追加の1首で勝敗を決め、その札は枚数に含めません。
+5. 結果画面で平均の取り時間やお手つきを振り返り、取れなかった札だけを練習できます。
+
+[五色百人一首協会の競技ルール](https://goshoku.org/rule/)を参考にしています。1首につき各自が選べるのは1回です。お手つきの場合は獲得した札から1枚を場に出し、次に取った人が場から最大1枚を獲得します。獲得札がなければ次の1回を休みます。
+
+画面上では自動で配札し、序歌とじゃんけんを省略します。同時ならプレイヤーの獲得とします。時間内に両者が取れなかった札は通常戦では除き、同点決定戦では残り3首を順に読んで最初に取れた側の勝ちとします。決定戦では点数を変えません。中断中は時計と音声が止まり、途中でやめた試合は記録されません。
+
+### コンピューターの強さ
+
+試合の開始時に覚えている札を抽選します。その札は決まり字を聞き終えてから、それ以外は下の句が始まってから反応します。取りに行く時間は読みごとに変動します。
+
+| 強さ | 覚えている札 | 反応時間の目安 | 似た札があるときのお手つき率 |
+| --- | ---: | ---: | ---: |
+| はじめて | 4枚 | 3〜5秒 | 20% |
+| かけだし | 8枚 | 2〜3.5秒 | 14% |
+| ふつう | 12枚 | 1.2〜2.5秒 | 9% |
+| つよい | 16枚 | 0.7〜1.5秒 | 4% |
+| 名人 | 20枚 | 0.3〜0.8秒 | 0% |
+
+プレイヤー側の札には0.12秒を加え、音声終了の0.35秒前までに行動します。「つよい」「名人」は残りの札に合わせて決まり字を短くします。
+
+### 練習と成績
+
+「練習」で色ごとの20枚または苦手な札を選べます。苦手な札は、対戦で取れた回数より取り逃した回数の方が多い札です。練習中は音声を聞き直したり、ヒントで上の句を確認したりできます。
+
+成績はブラウザーのIndexedDBに保存します。ログイン・端末間同期・旧版の成績移行は行いません。以前のクラウド上のデータにはアクセスしません。
+
+## 開発と検証
+
+React、TypeScript、CSS Modules、Vite、Web Audio API を使用しています。
+
+| コマンド | 内容 |
+| --- | --- |
+| `npm test` | Vitestでゲームの判定、画面、音声、データ、保存処理を検証します。 |
+| `npm run all` | 静的解析、テストとカバレッジ、型検査、ビルドを順に実行します。 |
+| `npm run preview` | ビルド済みの `dist/` をローカルで配信します。 |
+
+ブラウザー検証にはPlaywright CLIを使用します。以下はプレビューがポート4173で起動している場合の例です。成績のないクリーンなセッションで、11種類の画面サイズ、タッチ・キーボード操作、17首の対戦と成績保存を確認します。
+
+```powershell
+playwright-cli -s=karuta open http://127.0.0.1:4173/
+playwright-cli -s=karuta run-code --filename=tests/layout.browser.js
+playwright-cli -s=karuta run-code --filename=tests/input.browser.js
+playwright-cli -s=karuta run-code --filename=tests/battle.browser.js
+playwright-cli -s=karuta close
 ```
 
-カバレッジを取得する場合は以下を実行してください。
+Firebase Hosting の公開対象は `dist/` です。既存のリリース設定では `main` へのプッシュがタグ作成と公開につながります。検証は作業ブランチで行ってください。
 
-```bash
-npm run test:coverage
-```
+## データとクレジット
 
-HTMLレポートは `coverage/index.html` に出力されます。
-
-## Firebase Hosting
-
-### よく使う Firebase CLI
-
-```bash
-# ログイン
-firebase login
-
-# プロジェクトの紐づけ
-firebase use --add
-
-# Hosting のみデプロイ
-firebase deploy --only hosting
-```
-
-## 技術スタック
-
-- **Frontend**: HTML5, CSS3 (Modern Japanese Design), JavaScript (Vanilla ES6+)
-- **CSS Framework**: Bootstrap 5.3
-- **Fonts**: Google Fonts (Zen Old Mincho, Zen Kaku Gothic New)
-- **Data**: CSV file (converted from spreadsheet)
-- **Hosting**: Firebase Hosting
-
-## ライセンス
-
-MIT License
+- `src/data/hyakunin_isshu_with_ruby.csv` が色、並び順、取り札の原本です。読み欄に混入したルビと脱字は `src/catalog.ts` で表示時に補正しています。
+- `src/data/readings.json` は発音に合わせた仮名です。上の句の字幕と決まり字にも使用します。[全日本かるた協会の読手資料](https://www.karuta.or.jp/static/kitei/20200425-dokushu-text.pdf)を読みの照合に使用しました。
+- `public/voice/` は合成した100首のMP3、`src/data/timing.json` は各拍と下の句の時刻です。[音声の生成と検証](tools/voice/README.md)を参照してください。
+- アプリのコードは[MITライセンス](LICENSE)です。音声・フォント・アイコンの帰属表示は[クレジット](public/about.html)と[ライセンス一覧](public/licenses.txt)を参照してください。

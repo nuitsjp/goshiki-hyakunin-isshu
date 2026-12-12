@@ -1,40 +1,19 @@
 name: test
 
 on:
-  workflow_call: {}
+  workflow_call:
   push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/test.yml"
-      - "src/css/**"
-      - "src/**/*.html"
-      - "src/js/**"
-      - "tests/**"
-      - "package.json"
-      - "package-lock.json"
+    branches: [main]
   pull_request:
-    paths:
-      - ".github/workflows/test.yml"
-      - "src/css/**"
-      - "src/**/*.html"
-      - "src/js/**"
-      - "tests/**"
-      - "package.json"
-      - "package-lock.json"
 
 jobs:
   test:
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Run tests and lint
-        run: npm run all
+      - run: npm ci
+      - run: npm run all

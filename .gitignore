@@ -157,3 +157,9 @@ dist
 
 # Windows reserved device file accidentally created
 nul
+
+# ブラウザー検証
+.playwright-cli/
+
+# 音声生成時のキャッシュ
+__pycache__/

@@ -11,14 +11,16 @@ jobs:
     uses: ./.github/workflows/test.yml
   deploy:
     needs: test
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Inject version from tag
-        run: |
-          VERSION="${GITHUB_REF_NAME}"
-          sed -i "s/0\\.0\\.0/${VERSION}/g" src/index.html src/js/config.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
