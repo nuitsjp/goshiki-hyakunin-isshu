@@ -11,7 +11,8 @@
     "test:coverage": "vitest run --coverage",
     "test:balance": "node --test tools/balance.test.mjs",
     "lint": "biome lint src tests",
-    "all": "npm run lint && npm run test:coverage && npm run test:balance && npm run build"
+    "all": "npm run lint && npm run test:coverage && npm run test:balance && npm run build",
+    "deploy": "wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=main"
   },
   "dependencies": {
     "@fontsource/shippori-mincho": "5.3.1",
@@ -31,6 +32,7 @@
     "jsdom": "31.2.0",
     "typescript": "7.0.2",
     "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
   }
 }

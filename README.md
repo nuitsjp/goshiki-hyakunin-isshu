@@ -88,7 +88,20 @@ playwright-cli -s=karuta close
 
 [ベンチマーク](BENCHMARK.md) に、模擬対戦の条件と結果、性能の比較と再計測手順をまとめています。画面の文言を変更する場合は、[フォントの生成手順](tools/fonts/README.md) に従って使用文字を更新してください。
 
-Firebase Hosting の公開対象は `dist/` です。既存のリリース設定では `main` へのプッシュがタグ作成と公開につながります。検証は作業ブランチで行ってください。
+## Cloudflare Pages への公開
+
+[かるた日和](https://goshiki-hyakunin-isshu.pages.dev/) は、Cloudflare Pages のプロジェクト `goshiki-hyakunin-isshu` に `dist/` を直接アップロードして公開しています。保存先はサイトごとに分かれるため、Firebase の試遊版で記録した成績は新しい URL に引き継がれません。
+
+Node.js 24 と Pages の編集権限があるアカウントを使います。初回は `npm ci` の後に `npx wrangler login --scopes account:read user:read pages:write` で認証します。
+
+```powershell
+npm run all
+if ($LASTEXITCODE -eq 0) { npm run deploy }
+```
+
+`npm run deploy` は現在の作業ブランチにかかわらず、ビルド済みの内容を本番に公開します。試遊用の公開には、ビルド後に `npx wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=preview` を使います。
+
+GitHub Actions からの公開には、リポジトリの Actions secrets に `CLOUDFLARE_ACCOUNT_ID` と、対象アカウントの Cloudflare Pages 編集権限を持つ `CLOUDFLARE_API_TOKEN` を登録します。移行後のワークフローでは `main` へのプッシュでリリースタグを作成し、テスト成功後に公開します。
 
 ## データとクレジット
 

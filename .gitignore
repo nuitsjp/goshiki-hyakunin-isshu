@@ -160,6 +160,7 @@ nul
 
 # ブラウザー検証
 .playwright-cli/
+.wrangler/
 
 # 音声生成時のキャッシュ
 __pycache__/
