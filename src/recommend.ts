@@ -2,13 +2,7 @@ import { rival, regulation, type Poem } from './game.ts'
 import type { Answer, Entry, Result } from './records'
 
 // 同じ札だけを繰り返しても、20枚を覚えたとはみなさない。
-function practiceChange(answers: Answer[], cards: Record<number, Poem>) {
-  const recent = new Map<number, Answer[]>()
-  for (const answer of answers) {
-    const list = recent.get(answer.id) ?? []
-    if (list.length < 2) list.push(answer)
-    recent.set(answer.id, list)
-  }
+function practiceChange(recent: Map<number, Answer[]>, cards: Record<number, Poem>) {
   let points = 0
   for (const [id, [last, previous]] of recent) {
     if (!last.correct) points--
@@ -62,7 +56,8 @@ function battleChange(matches: Result[], cards: Record<number, Poem>) {
 export function recommend(cards: Poem[], history: Entry[]) {
   const byId = Object.fromEntries(cards.map((card) => [card.id, card]))
   const matches: Result[] = []
-  const answers: Answer[] = []
+  const answers = new Map<number, Answer[]>()
+  let remainingAnswers = cards.length * 2
   let initial = 1
   for (const item of history) {
     if (item.color !== cards[0].color) continue
@@ -73,7 +68,13 @@ export function recommend(cards: Poem[], history: Entry[]) {
         // 以前の5段階の試合では、勝てたときの獲得枚数を控えめな初期値に使う。
         initial = Math.max(initial, (item.player - 8) * 2)
       }
-    } else if (!matches.length) answers.push(item)
+    } else if (!matches.length && remainingAnswers > 0) {
+      const recent = answers.get(item.id) ?? []
+      if (recent.length === 2) continue
+      recent.push(item)
+      answers.set(item.id, recent)
+      remainingAnswers--
+    }
   }
   const base = matches.length ? matches[0].level + battleChange(matches, byId) : initial
   const bonus = Math.min(3, practiceChange(answers, byId))

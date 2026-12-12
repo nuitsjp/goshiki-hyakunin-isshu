@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -15,9 +15,9 @@ import {
   Plus,
 } from 'lucide-react'
 import { type Color, colors, type Poem, rival } from './game'
-import { type Entry, battles, summarize } from './records'
+import { type Entry, battles, practiceSummary, summarize } from './records'
 import { recommend } from './recommend'
-import { book, reviewIds } from './progress'
+import { book, daily, reviewIds } from './progress'
 import { Collection, Missions, useDaily } from './Collection'
 import s from './Lobby.module.css'
 
@@ -122,6 +122,43 @@ function Rival({ level, manual, change }: { level: number; manual: boolean; chan
   )
 }
 
+function PracticeRows({ history, poems, start }: Pick<Props, 'history' | 'poems' | 'start'>) {
+  function quick(color: Color) {
+    const cards = poems.filter((p) => p.color === color)
+    start({ mode: 'practice', color, ids: daily(cards, history, Date.now()).quick })
+  }
+  return (
+    <div className={s.table}>
+      {colors.map((color, i) => {
+        const { count, correct, previous } = practiceSummary(history, color)
+        return (
+          <fieldset className={s.practiceRow} key={color} aria-label={`${color}の練習成績`}>
+            <div className={s.set}>
+              <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }} />
+              {color}
+            </div>
+            {count ? (
+              <div className={s.accuracy}>
+                <strong>{Math.round((100 * correct) / count)}%</strong>
+                <span>
+                  {correct} / {count}問
+                </span>
+                <progress value={correct} max={count} aria-label={`${color}のヒントなし正解率`} />
+                {previous !== null && <small>前の10問は{previous * 10}%</small>}
+              </div>
+            ) : (
+              <span className={s.empty}>まだ記録なし</span>
+            )}
+            <button type="button" aria-label={`${color}を3枚練習`} onClick={() => quick(color)}>
+              3枚練習 <ChevronRight size={17} />
+            </button>
+          </fieldset>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Lobby({
   initial,
   history,
@@ -138,13 +175,16 @@ export function Lobby({
   const [color, setColor] = useState(initial.color)
   const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
   const [help, setHelp] = useState(false)
-  const cards = poems.filter((card) => card.color === color)
-  const level = manual[color] ?? recommend(cards, history)
-  const marks = book(poems, history)
+  const [practiceStats, setPracticeStats] = useState(false)
+  const cards = useMemo(() => poems.filter((card) => card.color === color), [poems, color])
+  const suggested = useMemo(() => recommend(cards, history), [cards, history])
+  const level = manual[color] ?? suggested
+  const marks = useMemo(() => book(poems, history), [poems, history])
   const weak = reviewIds(marks.filter((m) => m.card.color === color))
+  const selectedGroup = group === 'weak' && !weak.length ? 'all' : group
   const plan = useDaily(cards, history)
   const battle = page === 'battle'
-  const results = battles(history)
+  const results = useMemo(() => battles(history), [history])
   const study = (ids: number[]) => start({ mode: 'practice', color, ids })
   function choose(name: Color) {
     setColor(name)
@@ -152,8 +192,8 @@ export function Lobby({
   }
   function begin() {
     if (battle) start({ color, mode: 'battle' })
-    else if (group === 'all') start({ color, mode: 'practice' })
-    else study(group === 'weak' ? weak : plan.quick)
+    else if (selectedGroup === 'all') start({ color, mode: 'practice' })
+    else study(selectedGroup === 'weak' ? weak : plan.quick)
   }
   return (
     <div className={s.lobby}>
@@ -188,44 +228,60 @@ export function Lobby({
         <Collection color={color} poems={poems} history={history} choose={choose} study={study} />
       ) : page === 'stats' ? (
         <main className={s.stats}>
-          <h1>対戦成績</h1>
+          <h1>{practiceStats ? '練習成績' : '対戦成績'}</h1>
+          <fieldset className={s.records} aria-label="成績の種類">
+            <button type="button" aria-pressed={!practiceStats} onClick={() => setPracticeStats(false)}>
+              対戦の記録
+            </button>
+            <button type="button" aria-pressed={practiceStats} onClick={() => setPracticeStats(true)}>
+              練習の記録
+            </button>
+          </fieldset>
           <p>
-            勝てた相手の最高レベルを色ごとに記録します。
+            {practiceStats
+              ? '最近の10問で、ヒントなしで正解した割合です。'
+              : '勝てた相手の最高レベルを色ごとに記録します。'}
             {player ? '成績は選んだプロフィールに同期します。' : '成績はこのブラウザーに保存されます。'}
           </p>
-          <div className={s.table}>
-            {colors.map((name, i) => {
-              const row = summarize(results, name)
-              const ids = reviewIds(marks.filter((m) => m.card.color === name))
-              return (
-                <div key={name} className={s.row}>
-                  <div className={s.set}>
-                    <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }} />
-                    {name}
-                  </div>
-                  <div className={s.best}>
-                    <Trophy size={18} />
-                    {row.highest ? `最高 Lv.${row.highest}` : '未勝利'}
-                  </div>
-                  <span>
-                    {row.games}戦 {row.wins}勝
-                  </span>
-                  <strong>{row.games ? `${Math.round((100 * row.wins) / row.games)}%` : '—'}</strong>
-                  <button
-                    type="button"
-                    disabled={!ids.length}
-                    aria-label={`${name}の苦手な札を練習`}
-                    onClick={() => start({ mode: 'practice', color: name, ids })}
-                  >
-                    苦手 {ids.length}枚 <ChevronRight size={17} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          <button type="button" className="primary" onClick={() => setPage('battle')}>
-            対戦する <ArrowRight />
-          </button>
+          {practiceStats ? (
+            <PracticeRows history={history} poems={poems} start={start} />
+          ) : (
+            <>
+              <div className={s.table}>
+                {colors.map((name, i) => {
+                  const row = summarize(results, name)
+                  const ids = reviewIds(marks.filter((m) => m.card.color === name))
+                  return (
+                    <div key={name} className={s.row}>
+                      <div className={s.set}>
+                        <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }} />
+                        {name}
+                      </div>
+                      <div className={s.best}>
+                        <Trophy size={18} />
+                        {row.highest ? `最高 Lv.${row.highest}` : '未勝利'}
+                      </div>
+                      <span>
+                        {row.games}戦 {row.wins}勝
+                      </span>
+                      <strong>{row.games ? `${Math.round((100 * row.wins) / row.games)}%` : '—'}</strong>
+                      <button
+                        type="button"
+                        disabled={!ids.length}
+                        aria-label={`${name}の苦手な札を練習`}
+                        onClick={() => start({ mode: 'practice', color: name, ids })}
+                      >
+                        苦手 {ids.length}枚 <ChevronRight size={17} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+              <button type="button" className="primary" onClick={() => setPage('battle')}>
+                対戦する <ArrowRight />
+              </button>
+            </>
+          )}
         </main>
       ) : (
         <main className={s.hero}>
@@ -254,16 +310,24 @@ export function Lobby({
               <fieldset>
                 <legend>練習する札</legend>
                 <div className={s.levels}>
-                  <button type="button" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>
+                  <button
+                    type="button"
+                    aria-pressed={selectedGroup === 'all'}
+                    onClick={() => setGroup('all')}
+                  >
                     全20枚
                   </button>
-                  <button type="button" aria-pressed={group === 'quick'} onClick={() => setGroup('quick')}>
+                  <button
+                    type="button"
+                    aria-pressed={selectedGroup === 'quick'}
+                    onClick={() => setGroup('quick')}
+                  >
                     3枚だけ
                   </button>
                   <button
                     type="button"
                     aria-label="苦手な札"
-                    aria-pressed={group === 'weak'}
+                    aria-pressed={selectedGroup === 'weak'}
                     disabled={!weak.length}
                     onClick={() => setGroup('weak')}
                   >

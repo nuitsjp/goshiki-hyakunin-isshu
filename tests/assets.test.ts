@@ -25,6 +25,20 @@ it('最初の画面で使う大きな挿絵をHTMLから先に読み込む', () 
   expect(readFileSync('src/Lobby.module.css', 'utf8')).toContain(`url("${image}")`)
 })
 
+it('スマホでは小さい挿絵だけを先読みして同じファイルを背景に使う', () => {
+  const html = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html')
+  const images = [...html.querySelectorAll('link[rel="preload"][as="image"]')]
+  expect(images.map((el) => el.getAttribute('media'))).toEqual(['(width > 530px)', '(width <= 530px)'])
+  const image = images[1].getAttribute('href')
+  expect(readFileSync('src/Lobby.module.css', 'utf8')).toContain(`url("${image}")`)
+  expect(statSync(`.${image}`).size).toBeLessThan(200000)
+})
+
+it('ファイル名にハッシュを含むビルド資産だけを長期キャッシュする', () => {
+  const directives = readFileSync('public/_headers', 'utf8').trim().split(/\r?\n/)
+  expect(directives).toEqual(['/assets/*', '  Cache-Control: public, max-age=31536000, immutable'])
+})
+
 it('ビルドした配信物の中に音声のクレジットが含まれる', () => {
   const settings = JSON.parse(readFileSync('firebase.json', 'utf8'))
   expect(settings.hosting.public).toBe('dist')

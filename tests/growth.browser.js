@@ -99,6 +99,14 @@ async function _growth(page) {
     await tap('ホームに戻る')
     await tap('図鑑')
     if (await tab.getByText('復習', { exact: true }).count()) throw Error('復習印が消えません')
+    await tap('成績')
+    await tap('練習の記録')
+    await see('7 / 8問')
+    await see('88%')
+    await tap('オレンジを3枚練習')
+    await see('1 / 3 首目')
+    if ((await tab.locator('button[data-color="オレンジ"]').count()) !== 4)
+      throw Error('練習成績から選んだ色で始まりません')
     if (errors.length) throw Error(errors.join('\n'))
     return { level, count, missions: 3, review: '練習の中断・再開と復習を確認' }
   } finally {

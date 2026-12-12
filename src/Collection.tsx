@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, Circle, Crown, Flower, Star, BookOpen, CircleCheck, Swords } from 'lucide-react'
 import { colors, type Color, type Poem } from './game'
 import type { Entry } from './records'
@@ -19,7 +19,7 @@ export function useDaily(cards: Poem[], history: Entry[]) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [now])
-  return daily(cards, history, now)
+  return useMemo(() => daily(cards, history, now), [cards, history, now])
 }
 
 export function Missions({
@@ -71,7 +71,7 @@ export function Missions({
 
 type Props = { poems: Poem[]; color: Color; choose: (color: Color) => void; study: Study; history: Entry[] }
 export function Collection({ poems, color, choose, study, history }: Props) {
-  const all = book(poems, history)
+  const all = useMemo(() => book(poems, history), [poems, history])
   const learned = all.filter((mark) => mark.stars >= 2)
   const marks = all.filter((mark) => mark.card.color === color)
   const review = reviewIds(marks)
@@ -128,14 +128,24 @@ export function Collection({ poems, color, choose, study, history }: Props) {
         )}
       </div>
       <p>札を押すと、その1枚を練習できるよ。</p>
+      {review.length > 0 && (
+        <p>
+          取り逃した札や練習でまちがえた札に「復習」がつくよ。対戦で取るか、練習でヒントなしで正解すると消えるよ。
+        </p>
+      )}
       <div className={s.pages}>
         {marks.map(({ card, stars, crown, review }) => (
           <button
             key={card.id}
             type="button"
             aria-label={`「${card.key}」を練習`}
+            aria-describedby={`status-${card.id} upper-${card.id} lower-${card.id}`}
             onClick={() => study([card.id])}
           >
+            <span hidden id={`status-${card.id}`}>
+              {review && '復習 '}
+              {crown ? '王冠' : `星${stars}つ`}
+            </span>
             <span className={s.rank}>
               <b>{card.key}</b>
               {review && <span className={s.review}>復習</span>}
@@ -154,8 +164,8 @@ export function Collection({ poems, color, choose, study, history }: Props) {
                 )}
               </span>
             </span>
-            <span>{card.upper}</span>
-            <span>{card.lower}</span>
+            <span id={`upper-${card.id}`}>{card.upper}</span>
+            <span id={`lower-${card.id}`}>{card.lower}</span>
           </button>
         ))}
       </div>

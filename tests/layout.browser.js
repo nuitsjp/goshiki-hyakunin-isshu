@@ -18,6 +18,24 @@ async function _checkLayout(page) {
   const failures = []
   for (const [width, height, color, level] of sizes) {
     await page.setViewportSize({ width, height })
+    await click('成績')
+    await click('練習の記録')
+    const stats = await page.getByRole('group', { name: 'オレンジの練習成績' }).evaluate((row) => {
+      const label = document.createRange()
+      label.selectNodeContents(row.firstElementChild.lastChild)
+      const issues = []
+      if (label.getClientRects().length > 1) issues.push('色名の折り返し')
+      for (const item of row.querySelectorAll('div, button, small, span:not(:empty)')) {
+        if (Number.parseFloat(getComputedStyle(item).fontSize) < 16) {
+          issues.push('練習成績の文字が16px未満')
+          break
+        }
+      }
+      if (row.scrollWidth > row.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth)
+        issues.push('練習成績のはみ出し')
+      return issues
+    })
+    if (stats.length) failures.push({ width, height, issues: stats })
     for (const [label, cta] of [
       ['練習', '練習をはじめる'],
       ['対戦', '対戦をはじめる'],

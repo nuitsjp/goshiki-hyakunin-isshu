@@ -74,6 +74,26 @@ it('その日のミッションに3枚練習から挑戦でき、達成時には
   expect(screen.queryByRole('button', { name: '3枚だけ練習' })).toBeNull()
 })
 
+it('図鑑で復習の印の意味と消し方を案内し、札の説明からも復習・達成状況と歌を読める', () => {
+  const props = { poems, color: '青' as const, choose: vi.fn(), study: vi.fn() }
+  const missed = { ...answer, id: 1, correct: false }
+  const view = render(<Collection {...props} history={[missed, match, match, match, answer]} />)
+  const guidance = /取り逃した札.*まちがえた札.*対戦で取る.*ヒントなしで正解/
+  expect(screen.queryByText(guidance)).toBeTruthy()
+  const card = (index: number, status: string) => {
+    const { key, upper, lower } = poems[index]
+    return screen.queryByRole('button', {
+      name: `「${key}」を練習`,
+      description: `${status} ${upper} ${lower}`,
+    })
+  }
+  expect(card(0, '復習 王冠')).toBeTruthy()
+  expect(card(1, '星1つ')).toBeTruthy()
+  view.rerender(<Collection {...props} history={[match, missed, match, match, match, answer]} />)
+  expect(screen.queryByText(guidance)).toBeNull()
+  expect(card(0, '王冠')).toBeTruthy()
+})
+
 it('開いたまま午前0時を迎えた場合も、翌朝タブに戻った場合も目標を更新する', () => {
   vi.useFakeTimers()
   try {
@@ -93,4 +113,32 @@ it('開いたまま午前0時を迎えた場合も、翌朝タブに戻った場
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('音量などが変わっても、色と履歴が同じならミッションを再計算しない', () => {
+  const cards = poems.slice(0, 20)
+  const history = [match]
+  const { result, rerender } = renderHook((entries) => useDaily(cards, entries), { initialProps: history })
+  const initial = result.current
+  rerender(history)
+  expect(result.current).toBe(initial)
+  rerender([{ ...match, at: Date.now() }])
+  expect(result.current.tasks[0].done).toBe(true)
+})
+
+it('図鑑で色を切り替えるだけなら、すべての試合を集計し直さない', () => {
+  const read = vi.fn(() => match.rounds)
+  const history = [
+    {
+      ...match,
+      get rounds() {
+        return read()
+      },
+    },
+  ]
+  const props = { poems, history, choose: vi.fn(), study: vi.fn() }
+  const view = render(<Collection {...props} color="青" />)
+  expect(read).toHaveBeenCalledOnce()
+  view.rerender(<Collection {...props} color="緑" />)
+  expect(read).toHaveBeenCalledOnce()
 })

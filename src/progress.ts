@@ -16,11 +16,17 @@ export type Mark = ReturnType<typeof newMark>
 
 // 星や王冠は最高到達点。復習する札だけを直近の成否に応じて入れ替える。
 export function book(cards: Poem[], history: Entry[]) {
-  const marks = new Map(cards.map((card) => [card.id, newMark(card)]))
+  const marks = cards.map(newMark)
+  updateBook(marks, history)
+  return marks
+}
+
+function updateBook(marks: Mark[], history: Entry[]) {
+  const byId = new Map(marks.map((mark) => [mark.card.id, mark]))
   for (let index = history.length - 1; index >= 0; index--) {
     const entry = history[index]
     if ('id' in entry) {
-      const mark = marks.get(entry.id)
+      const mark = byId.get(entry.id)
       if (!mark) continue
       mark.clean = entry.correct && !entry.hint ? mark.clean + 1 : 0
       if (!entry.correct) mark.misses++
@@ -33,7 +39,7 @@ export function book(cards: Poem[], history: Entry[]) {
     }
 
     for (const round of entry.decider ? [...entry.rounds, entry.decider] : entry.rounds) {
-      const mark = marks.get(round.id)
+      const mark = byId.get(round.id)
       if (!mark || round.skipped) continue
       const { key, timing } = mark.card
       if (round.taken && round.ms !== null) {
@@ -50,7 +56,6 @@ export function book(cards: Poem[], history: Entry[]) {
       mark.review = mark.misses > 0
     }
   }
-  return [...marks.values()]
 }
 
 function priority(a: Mark, b: Mark) {
@@ -76,7 +81,8 @@ export function stats(cards: Poem[], match: Result) {
 
 export function highlights(cards: Poem[], match: Result, history: Entry[]) {
   const before = book(cards, history)
-  const after = book(cards, [match, ...history])
+  const after = before.map((mark) => ({ ...mark }))
+  updateBook(after, [match])
   const previous = battles(history).filter((m) => m.color === match.color)
   const notes: { title: string; card?: Poem }[] = []
   const crown = after.find((mark, i) => mark.crown && !before[i].crown)
@@ -101,15 +107,24 @@ export function highlights(cards: Poem[], match: Result, history: Entry[]) {
 export function daily(cards: Poem[], history: Entry[], now: number) {
   const start = jstDayStart(now)
   const tomorrow = start + DAY
-  const local = history.filter((entry) => entry.color === cards[0].color)
-  const prior = local.filter((entry) => (entry.at ?? 0) < start)
-  const today = local.filter((entry) => entry.at && entry.at >= start && entry.at < tomorrow)
+  const prior: Entry[] = []
+  const today: Entry[] = []
+  const recent: Result[] = []
+  for (const entry of history) {
+    if (entry.color !== cards[0].color) continue
+    const at = entry.at ?? 0
+    if (at < start) {
+      prior.push(entry)
+      if (recent.length < 3 && 'rounds' in entry) recent.push(entry)
+    } else if (at < tomorrow) today.push(entry)
+  }
   const offset = new Date(now + JST_OFFSET).getUTCDate() % cards.length
   const rotated = [...cards.slice(offset), ...cards.slice(0, offset)]
-  const target = book(rotated, prior).sort(priority)[0].card
+  const marks = book(rotated, prior)
+  const target = [...marks].sort(priority)[0].card
+  updateBook(marks, today)
   const correct = new Set(today.flatMap((entry) => ('id' in entry && entry.correct ? [entry.id] : [])))
   const matches = battles(today)
-  const recent = battles(prior).slice(0, 3)
   const average = recent.reduce((sum, m) => sum + stats(cards, m).early, 0) / Math.max(1, recent.length)
   const goal = Math.min(12, Math.round(average))
   const tasks = [
@@ -122,7 +137,9 @@ export function daily(cards: Poem[], history: Entry[], now: number) {
         }
       : { label: '練習で3枚のちがう札に正解しよう', practice: true, done: correct.size >= 3 },
   ]
-  const picks = book(rotated, local)
+  const needsDifferentCards = goal === 0 && correct.size < 3
+  const picks = marks
+    .filter((mark) => !needsDifferentCards || !correct.has(mark.card.id))
     .sort(priority)
     .map((mark) => mark.card.id)
   const quick = [...new Set([...(tasks[1].done ? [] : [target.id]), ...picks])].slice(0, 3)

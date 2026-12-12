@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { recommend } from '../src/recommend'
 import type { Answer, Result } from '../src/records'
 import { poems } from './fixture'
@@ -81,6 +81,19 @@ it('手動での挑戦は自動レベルを上書きせず、過去の対戦記�
   const earlier = { ...match(14, 3), automatic: undefined }
   expect(recommend(poems, [earlier])).toBeGreaterThan(1)
   expect(recommend(poems, [{ ...earlier, player: 1, won: false, rounds: [] }])).toBe(1)
+})
+
+it('全札の直近2回答がそろえば、古い練習を再集計せず以前のおまかせ対戦を探す', () => {
+  const read = vi.fn(() => 1)
+  const old = {
+    ...training(1, { correct: false })[0],
+    get id() {
+      return read()
+    },
+  }
+  const answers = [...training(20), ...training(20), ...Array<Answer>(1000).fill(old)]
+  expect(recommend(poems, [...answers, match(8)])).toBe(43)
+  expect(read).toHaveBeenCalledTimes(0)
 })
 
 it('下の句を頼りに探している間は、低レベルでの急な上昇を避ける', () => {

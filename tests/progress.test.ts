@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { book, daily, highlights, reviewIds, stats } from '../src/progress'
 import type { Round } from '../src/game'
 import type { Answer, Result } from '../src/records'
@@ -100,6 +100,20 @@ it('全札を上の句で獲得した翌日も、1枚の取り逃しで達成不
   expect(plan.tasks[2].label).toContain('12枚')
 })
 
+it('3枚の課題では、ヒントで正解した復習の札をいったん外して別の札を練習できる', () => {
+  const prior = { ...game(miss(1), miss(2), miss(3)), at: yesterday }
+  const hints = [answer(1, { hint: true }), answer(2, { hint: true })]
+  const plan = daily(poems, [...hints, prior], now)
+  expect(plan.tasks[2].done).toBe(false)
+  expect(plan.quick).toHaveLength(3)
+  expect(plan.quick[0]).toBe(3)
+  expect(plan.quick).not.toContain(1)
+  expect(plan.quick).not.toContain(2)
+  const complete = daily(poems, [answer(3), ...hints, prior], now)
+  expect(complete.tasks[2].done).toBe(true)
+  expect(complete.quick.slice(0, 2)).toEqual([1, 2])
+})
+
 it('日本時間の午前0時で今日のミッションを切り替え、日付と達成状態を更新する', () => {
   const before = jst(2026, 11, 12, 23, 59, 59)
   const after = jst(2026, 11, 13)
@@ -110,4 +124,28 @@ it('日本時間の午前0時で今日のミッションを切り替え、日付
   expect(beforePlan.tasks[0].done).toBe(true)
   expect(afterPlan.tasks[0].done).toBe(false)
   expect(afterPlan.tasks[1].label).not.toBe(beforePlan.tasks[1].label)
+})
+
+it('ミッションと成長の集計では、前後を比べるために古い試合の札を二度読み直さない', () => {
+  const read = vi.fn(() => [miss(2)])
+  const old = {
+    ...game(),
+    at: yesterday - 1000,
+    get rounds() {
+      return read()
+    },
+  }
+  const latest = { ...game(hit(1)), at: yesterday }
+  const history = [latest, latest, latest, ...Array<Result>(1000).fill(old)]
+  const current = game(hit(2))
+  const plan = daily(poems, [current, ...history], now)
+  expect(plan.tasks[1].label).toContain(poems[1].key)
+  expect(plan.tasks[2].done).toBe(true)
+  expect.soft(read).toHaveBeenCalledTimes(1000)
+  read.mockClear()
+  expect(highlights(poems, current, history)).toContainEqual({
+    title: '苦手な札を取れたよ！',
+    card: poems[1],
+  })
+  expect(read).toHaveBeenCalledTimes(1000)
 })

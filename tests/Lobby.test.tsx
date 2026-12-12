@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { Answer, Entry } from '../src/records'
 import { afterEach, it, expect, vi } from 'vitest'
 import { Lobby, type Manual, type Selection } from '../src/Lobby'
 import { catalog } from '../src/catalog'
@@ -8,6 +9,66 @@ import timings from '../src/data/timing.json'
 afterEach(cleanup)
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const poems = catalog(timings)
+function lobbyWith(history: Entry[], start = vi.fn()) {
+  return (
+    <Lobby
+      initial={{ color: '青', mode: 'practice' }}
+      poems={poems}
+      history={history}
+      manual={{}}
+      setLevel={vi.fn()}
+      start={start}
+      muted={false}
+      toggle={vi.fn()}
+    />
+  )
+}
+const answer: Answer = { color: '青', id: 1, correct: true, hint: false, ms: 800, at: 1 }
+
+it('練習成績は色ごとに直近10問のヒントなし正解を、その前の10問と比べる', () => {
+  const start = vi.fn()
+  const answers = Array.from({ length: 21 }, (_, i) => ({
+    ...answer,
+    at: 30 - i,
+    hint: i === 0,
+    correct: i < 8 || i === 10 || i > 19,
+  }))
+  render(lobbyWith([{ ...answer, id: 21, color: 'ピンク' }, ...answers], start))
+  click('成績')
+  click('練習の記録')
+  const blue = within(screen.getByRole('group', { name: '青の練習成績' }))
+  expect(blue.getByText('7 / 10問')).toBeTruthy()
+  expect(blue.getByText('70%')).toBeTruthy()
+  expect(blue.getByText('前の10問は10%')).toBeTruthy()
+  const pink = within(screen.getByRole('group', { name: 'ピンクの練習成績' }))
+  expect(pink.getByText('1 / 1問')).toBeTruthy()
+  expect(pink.queryByText(/前の10問/)).toBeNull()
+  expect(screen.getAllByText('まだ記録なし')).toHaveLength(3)
+  click('ピンクを3枚練習')
+  expect(start).toHaveBeenCalledWith({ mode: 'practice', color: 'ピンク', ids: expect.any(Array) })
+  expect(start.mock.lastCall?.[0].ids).toHaveLength(3)
+  click('対戦の記録')
+  expect(screen.getByRole('heading', { name: '対戦成績' })).toBeTruthy()
+})
+
+it('別端末の正解で苦手な札がなくなったとき、空の練習を始めない', () => {
+  const start = vi.fn()
+  const miss = { ...answer, correct: false }
+  const view = render(lobbyWith([miss], start))
+  click('苦手な札')
+  view.rerender(lobbyWith([answer, miss], start))
+  expect(screen.getByRole('button', { name: '全20枚' }).getAttribute('aria-pressed')).toBe('true')
+  click('練習をはじめる')
+  expect(start).toHaveBeenCalledWith({ mode: 'practice', color: '青' })
+})
+
+it('音量やレベルに関する操作で全履歴を再集計しない', () => {
+  const history = [answer]
+  const view = render(lobbyWith(history))
+  const read = vi.spyOn(history, 'filter')
+  view.rerender(lobbyWith(history))
+  expect(read).not.toHaveBeenCalled()
+})
 function Home({ start, toggle }: { start: (choice: Selection) => void; toggle: () => void }) {
   const [manual, setManual] = useState<Manual>({})
   return (

@@ -27,6 +27,23 @@ export function battles(entries: Entry[]) {
   return entries.filter((entry) => 'rounds' in entry)
 }
 
+// 履歴は新しい順。比較にはどちらも10問そろった区間だけを使う。
+export function practiceSummary(history: Entry[], color: string) {
+  let count = 0
+  let correct = 0
+  let previous = 0
+  for (const entry of history) {
+    if (entry.color !== color || 'rounds' in entry) continue
+    if (entry.correct && !entry.hint) {
+      if (count < 10) correct++
+      else previous++
+    }
+    count++
+    if (count === 20) break
+  }
+  return { count: Math.min(count, 10), correct, previous: count === 20 ? previous : null }
+}
+
 const DATABASE_NAME = 'goshiki-hyakunin-isshu-records'
 const STORE_NAME = 'results'
 
