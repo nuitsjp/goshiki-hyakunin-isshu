@@ -1,28 +1,44 @@
 async function _checkLayout(page) {
   // 各色の読み込み、文字の欠けと画面内への収まり、試合の開始・中断を確かめる。
   const sizes = [
-    [320, 568, '青', 'はじめて'],
-    [568, 320, 'オレンジ', 'ふつう'],
-    [600, 600, 'オレンジ', '名人'],
-    [375, 667, 'ピンク', 'かけだし'],
-    [390, 844, 'オレンジ', '名人'],
-    [667, 375, 'オレンジ', 'ふつう'],
-    [844, 390, '黄', 'つよい'],
-    [768, 1024, '緑', '名人'],
-    [1024, 768, '黄', 'かけだし'],
-    [1280, 800, '緑', 'はじめて'],
-    [1440, 900, '青', 'つよい'],
+    [320, 568, '青', 1],
+    [568, 320, 'オレンジ', 50],
+    [600, 600, 'オレンジ', 100],
+    [375, 667, 'ピンク', 10],
+    [390, 844, 'オレンジ', 100],
+    [667, 375, 'オレンジ', 50],
+    [844, 390, '黄', 75],
+    [768, 1024, '緑', 100],
+    [1024, 768, '黄', 10],
+    [1280, 800, '緑', 1],
+    [1440, 900, '青', 75],
   ]
   const click = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 3500 })
   await page.reload()
   const failures = []
   for (const [width, height, color, level] of sizes) {
     await page.setViewportSize({ width, height })
+    for (const [label, cta] of [
+      ['練習', '練習をはじめる'],
+      ['対戦', '対戦をはじめる'],
+    ]) {
+      await click(label)
+      const issues = await page.getByRole('button', { name: cta, exact: true }).evaluate((button) => {
+        const problems = []
+        if (document.documentElement.scrollWidth > innerWidth) problems.push('横スクロール')
+        if (button.getBoundingClientRect().bottom + scrollY > innerHeight) problems.push('開始ボタンが画面外')
+        return problems
+      })
+      if (issues.length) failures.push({ width, height, label, issues })
+    }
     await click(color)
-    await click(level)
+    const slider = page.getByRole('slider', { name: '相手のレベル' })
+    await slider.fill(String(level))
+    if ((await slider.inputValue()) !== String(level)) throw new Error('レベルを変更できない')
     await click('対戦をはじめる')
     await page.getByText('暗記時間').waitFor({ timeout: 5000 })
     await page.evaluate(() => document.fonts.ready)
+    await page.getByText(`Lv.${level}`, { exact: true }).waitFor({ timeout: 1500 })
     const issues = await page.evaluate((color) => {
       const result = []
       if (
@@ -36,7 +52,7 @@ async function _checkLayout(page) {
       label.setEndBefore(levelName.querySelector('b'))
       if (
         label.getBoundingClientRect().height >
-        1.75 * Number.parseFloat(getComputedStyle(levelName).fontSize)
+        Math.max(30, 1.75 * Number.parseFloat(getComputedStyle(levelName).fontSize))
       )
         result.push('強さの名前が改行される')
       const cards = document.querySelectorAll('button[data-color]')

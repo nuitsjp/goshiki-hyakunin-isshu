@@ -1,42 +1,73 @@
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
-import { Lobby } from '../src/Lobby'
+import { Lobby, type Manual, type Selection } from '../src/Lobby'
+import { catalog } from '../src/catalog'
+import timings from '../src/data/timing.json'
 
 afterEach(cleanup)
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-const setup = () => {
-  const start = vi.fn()
-  const toggle = vi.fn()
-  render(
+const poems = catalog(timings)
+function Home({ start, toggle }: { start: (choice: Selection) => void; toggle: () => void }) {
+  const [manual, setManual] = useState<Manual>({})
+  return (
     <Lobby
-      initial={{ color: '青', level: 3, mode: 'battle' }}
-      results={[
+      initial={{ color: '青', mode: 'battle' }}
+      history={[
         {
           color: '青',
           level: 3,
           won: true,
           player: 9,
           cpu: 8,
+          automatic: true,
           rounds: [{ id: 1, taken: false, fault: true, ms: null }],
         },
       ]}
+      poems={poems}
+      manual={manual}
+      setLevel={(color, n) => setManual({ ...manual, [color]: n })}
       muted={false}
       toggle={toggle}
       start={start}
-    />,
+    />
   )
+}
+const setup = () => {
+  const start = vi.fn()
+  const toggle = vi.fn()
+  render(<Home start={start} toggle={toggle} />)
   return { start, toggle }
 }
-it('五色と5段階から選んだ条件で対戦する', () => {
+it('初めての色はLv.1、手動とおまかせを色別に切り替えて1〜100で遊べる', () => {
   const { start, toggle } = setup()
   click('音を消す')
   expect(toggle).toHaveBeenCalledOnce()
+  const auto = screen.getByRole('switch', { name: 'おまかせ' })
+  const slider = screen.getByRole('slider', { name: '相手のレベル' }) as HTMLInputElement
+  expect(slider.value).toBe('4')
+  expect(auto.getAttribute('aria-checked')).toBe('true')
   click('オレンジ')
-  click('名人')
+  expect(slider.value).toBe('1')
+  expect((screen.getByRole('button', { name: 'レベルを下げる' }) as HTMLButtonElement).disabled).toBe(true)
+  click('レベルを上げる')
+  expect(auto.getAttribute('aria-checked')).toBe('false')
+  expect(slider.value).toBe('2')
+  fireEvent.change(slider, { target: { value: '100' } })
+  expect((screen.getByRole('button', { name: 'レベルを上げる' }) as HTMLButtonElement).disabled).toBe(true)
+  click('レベルを下げる')
   click('対戦をはじめる')
-  expect(start).toHaveBeenCalledWith({ color: 'オレンジ', level: 5, mode: 'battle' })
+  expect(start).toHaveBeenLastCalledWith({ color: 'オレンジ', mode: 'battle' })
+  click('青')
+  expect(auto.getAttribute('aria-checked')).toBe('true')
+  click('オレンジ')
+  expect(slider.value).toBe('99')
+  fireEvent.click(auto)
+  expect(slider.value).toBe('1')
+  fireEvent.click(auto)
+  expect(auto.getAttribute('aria-checked')).toBe('false')
 })
-it('遊び方の開閉と練習の切り替え', () => {
+it('遊び方、練習、ミッションと対戦を行き来する', () => {
   const { start } = setup()
   click('遊び方')
   expect(screen.getByRole('dialog').textContent).toContain('17首')
@@ -44,22 +75,33 @@ it('遊び方の開閉と練習の切り替え', () => {
   expect(screen.queryByRole('dialog')).toBeNull()
   click('練習')
   click('練習をはじめる')
-  expect(start).toHaveBeenCalledWith({ color: '青', level: 3, mode: 'practice' })
+  expect(start).toHaveBeenCalledWith({ color: '青', mode: 'practice' })
+  click('3枚だけ')
+  click('練習をはじめる')
+  expect(start.mock.lastCall?.[0].ids).toHaveLength(3)
+  click('全20枚')
   click('対戦')
   click('対戦をはじめる')
-  expect(start).toHaveBeenLastCalledWith({ color: '青', level: 3, mode: 'battle' })
+  expect(start).toHaveBeenLastCalledWith({ color: '青', mode: 'battle' })
+  fireEvent.click(screen.getByText('今日のミッション'))
+  click('3枚だけ練習')
+  expect(start.mock.lastCall?.[0].ids).toHaveLength(3)
 })
-it('色ごとの成績から苦手札を指定できる', () => {
+it('成績・図鑑と練習で同じ札を復習できる', () => {
   const { start } = setup()
   click('成績')
   expect(screen.getByText('100%')).toBeTruthy()
   click('青の苦手な札を練習')
-  expect(start).toHaveBeenCalledWith({ color: '青', level: 3, mode: 'practice', ids: [1] })
+  expect(start).toHaveBeenCalledWith({ color: '青', mode: 'practice', ids: [1] })
+  click('対戦する')
+  click('図鑑')
+  click('「あさ」を練習')
+  expect(start).toHaveBeenLastCalledWith({ color: '青', mode: 'practice', ids: [1] })
   click('練習')
   click('苦手な札')
   click('練習をはじめる')
-  expect(start).toHaveBeenLastCalledWith({ color: '青', level: 3, mode: 'practice', ids: [1] })
+  expect(start).toHaveBeenLastCalledWith({ color: '青', mode: 'practice', ids: [1] })
   click('緑')
   click('練習をはじめる')
-  expect(start).toHaveBeenLastCalledWith({ color: '緑', level: 3, mode: 'practice' })
+  expect(start).toHaveBeenLastCalledWith({ color: '緑', mode: 'practice' })
 })

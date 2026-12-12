@@ -10,16 +10,42 @@ export type Poem = {
   timing: { ends: number[]; lower: number; duration: number }
 }
 
-export const levels = [
-  { name: 'はじめて', min: 3000, max: 5000, mistake: 0.2 },
-  { name: 'かけだし', min: 2000, max: 3500, mistake: 0.14 },
-  { name: 'ふつう', min: 1200, max: 2500, mistake: 0.09 },
-  { name: 'つよい', min: 700, max: 1500, mistake: 0.04 },
-  { name: '名人', min: 300, max: 800, mistake: 0 },
+const rivalAnchors = [
+  { level: 1, known: 0, min: 4000, max: 6000 },
+  { level: 10, known: 2, min: 3200, max: 5000 },
+  { level: 25, known: 5, min: 2300, max: 3800 },
+  { level: 50, known: 10, min: 1500, max: 2800 },
+  { level: 75, known: 15, min: 850, max: 1600 },
+  { level: 90, known: 20, min: 500, max: 1100 },
+  { level: 100, known: 20, min: 300, max: 800 },
 ]
+
+export function rival(level: number) {
+  const value = Math.max(1, Math.min(100, level))
+  const upperIndex = rivalAnchors.findIndex((anchor) => anchor.level >= value)
+  const upper = rivalAnchors[upperIndex]
+  const lower = rivalAnchors[Math.max(0, upperIndex - 1)]
+  const ratio = upper.level === lower.level ? 0 : (value - lower.level) / (upper.level - lower.level)
+  const interpolate = (key: keyof typeof upper) => Math.round(lower[key] + (upper[key] - lower[key]) * ratio)
+  return {
+    known: interpolate('known'),
+    min: interpolate('min'),
+    max: interpolate('max'),
+    mistake: (0.2 * (100 - value)) / 99,
+  }
+}
+
 export const regulation = 17
 type Side = 'player' | 'cpu'
 type Random = () => number
+
+export type Round = {
+  id: number
+  taken: boolean
+  fault: boolean
+  ms: number | null
+  skipped?: boolean
+}
 
 export type Game = {
   board: Poem[]
@@ -35,7 +61,8 @@ export type Game = {
   wrong: Partial<Record<Side, number>>
   taken: Side | null
   time: number | null
-  rounds: { id: number; taken: boolean; fault: boolean; ms: number | null }[]
+  rounds: Round[]
+  decider?: Round
   winner: Side | null
 }
 
@@ -60,12 +87,12 @@ export function prefix([target, ...others]: Poem[]) {
 function plan(game: Pick<Game, 'level' | 'known' | 'remaining' | 'board'>, random: Random) {
   const { level, remaining, board, known } = game
   const target = remaining[0]
-  const { min, max, mistake } = levels[level - 1]
-  const key = level >= 4 ? prefix(remaining) : target.key
+  const { min, max, mistake } = rival(level)
+  const key = level === 100 ? prefix(remaining) : target.key
   const heard = known.has(target.id) ? target.timing.ends[key.length - 1] : target.timing.lower
   const delay = min + random() * (max - min)
   const reach = board.indexOf(target) >= 10 ? 120 : 0
-  const at = Math.round(Math.min(heard + delay + reach, target.timing.duration - 350))
+  const at = Math.round(heard + delay + reach)
   const similar = remaining.slice(1).filter((p) => p.key[0] === target.key[0])
   const miss = similar.length > 0 && random() < mistake
   return { at, id: miss ? similar[Math.floor(random() * similar.length)].id : target.id }
@@ -78,7 +105,7 @@ export function createGame(cards: Poem[], level: number, random: Random = Math.r
     remaining: shuffle(cards, random),
     known: new Set(
       shuffle(cards, random)
-        .slice(0, level * 4)
+        .slice(0, rival(level).known)
         .map((p) => p.id),
     ),
   }
@@ -121,22 +148,34 @@ export function decide(game: Game, ms: number, selected?: number) {
   if (ms < 0 || game.winner || game.taken) return game
   const { at, id } = game.move
   let state = ms > at ? touch(game, 'cpu', id, at) : game
-  if (selected && ms < game.remaining[0].timing.duration) {
+  if (selected !== undefined && ms < timeoutAt(game)) {
     state = touch(state, 'player', selected, ms)
   }
   return ms === at ? touch(state, 'cpu', id, at) : state
 }
 
+export function timeoutAt(game: Game): number {
+  const duration = game.remaining[0].timing.duration
+  return Math.max(duration, game.move.at + 1000)
+}
+
+export function finishAt(game: Game): number {
+  const duration = game.remaining[0].timing.duration
+  if (game.taken) return Math.max(duration, game.time ?? 0) + 450
+  return timeoutAt(game) + 1400
+}
+
 export function advance(game: Game, random: Random = Math.random): Game {
   const { rounds, taken, wrong, remaining, player, cpu } = game
   const decider = rounds.length === regulation
-  if (decider && taken) return { ...game, winner: taken }
-  const round = {
+  const round: Round = {
     id: remaining[0].id,
     taken: taken === 'player',
     fault: !!wrong.player,
     ms: taken === 'player' ? game.time : null,
+    ...(game.skip.player ? { skipped: true } : {}),
   }
+  if (decider && taken) return { ...game, winner: taken, decider: round }
   const history = decider ? rounds : [...rounds, round]
   if (history.length === regulation && player !== cpu) {
     return {

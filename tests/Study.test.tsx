@@ -1,47 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Practice, Results } from '../src/Study'
-import { poems, mockReader } from './fixture'
+import { Results } from '../src/Study'
+import { poems } from './fixture'
 
 afterEach(cleanup)
 afterEach(() => vi.restoreAllMocks())
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-
-it('苦手な札に絞っても四択を保ち、まちがえた札だけを再練習できる', async () => {
-  vi.spyOn(Math, 'random').mockReturnValue(0.999)
-  const reader = mockReader()
-  const exit = vi.fn()
-  render(<Practice cards={poems} ids={[1, 2]} exit={exit} reader={reader} muted toggle={vi.fn()} />)
-  expect(await screen.findAllByRole('button', { name: /のふだ/ })).toHaveLength(4)
-  expect(reader.load).toHaveBeenCalledWith(1, 2)
-  expect(reader.play).toHaveBeenCalledOnce()
-  click('もう一度聞く')
-  expect(reader.play).toHaveBeenCalledTimes(2)
-  click('ヒント')
-  expect(screen.getByText('あのうた')).toBeTruthy()
-  click('いのふだ')
-  expect(screen.getByText(/おしい/)).toBeTruthy()
-  click('次の歌へ')
-  await screen.findByText('2 / 2 首目')
-  click('いのふだ')
-  expect(screen.getByText(/正解/)).toBeTruthy()
-  click('結果を見る')
-  expect(screen.getByText('1 / 2')).toBeTruthy()
-  expect(reader.stop).toHaveBeenCalledTimes(2)
-  click('まちがえた札を練習')
-  await screen.findByText('1 / 1 首目')
-  click('あのふだ')
-  click('結果を見る')
-  expect(screen.getByText('1 / 1')).toBeTruthy()
-  click('もう一度練習')
-  click('練習をやめる')
-  expect(exit).toHaveBeenCalledOnce()
-})
-
-it('全20枚から練習を始める', async () => {
-  render(<Practice cards={poems} exit={vi.fn()} reader={mockReader()} muted={false} toggle={vi.fn()} />)
-  expect(await screen.findByText('1 / 20 首目')).toBeTruthy()
-})
 
 it('取った速さと取り負けた札を試合後に振り返れる', () => {
   const repeat = vi.fn(),
@@ -58,7 +22,7 @@ it('取った速さと取り負けた札を試合後に振り返れる', () => {
       { id: 2, taken: false, ms: null, fault: true },
     ],
   }
-  const props = { result, cards: poems, repeat, home, study }
+  const props = { result, cards: poems, repeat, home, study, history: [], nextLevel: 3 }
   const scene = render(<Results {...props} />)
   expect(screen.getByText(/あなたの勝ち/)).toBeTruthy()
   expect(screen.getByText('0.53秒')).toBeTruthy()
@@ -72,4 +36,76 @@ it('取った速さと取り負けた札を試合後に振り返れる', () => {
   scene.rerender(<Results {...props} result={{ ...result, won: false, rounds: [] }} />)
   expect(screen.getByText('—')).toBeTruthy()
   expect(screen.queryByText('取れなかった札を練習')).toBeNull()
+})
+
+it('惜敗したときも、上の句の初獲得や前回より増えた枚数、短い復習を提示する', () => {
+  const study = vi.fn()
+  const previous = {
+    color: '青',
+    level: 30,
+    won: false,
+    player: 7,
+    cpu: 10,
+    rounds: [{ id: 1, taken: true, ms: 4100, fault: false }],
+  }
+  const result = {
+    ...previous,
+    player: 8,
+    cpu: 9,
+    automatic: true,
+    rounds: poems
+      .slice(0, 17)
+      .map(({ id }) => ({ id, taken: id <= 8, fault: id === 9, ms: id <= 8 ? 1800 : null })),
+  }
+  const props = {
+    result,
+    cards: poems,
+    repeat: vi.fn(),
+    home: vi.fn(),
+    study,
+    history: [previous],
+    nextLevel: 30,
+  }
+  const view = render(<Results {...props} />)
+  expect(screen.getByText('おしい！ あと1枚！')).toBeTruthy()
+  expect(screen.getByText('初めて上の句で取れたよ！')).toBeTruthy()
+  expect(screen.getByText('前回 0枚')).toBeTruthy()
+  expect(screen.getByText('あのうた')).toBeTruthy()
+  click('3枚だけ復習')
+  expect(study).toHaveBeenCalledWith([9, 10, 11])
+  click('取れなかった札を練習')
+  expect(study.mock.lastCall?.[0]).toHaveLength(9)
+  view.rerender(<Results {...props} result={{ ...result, player: 8, cpu: 8, won: true }} nextLevel={31} />)
+  expect(screen.getByText('同点決定戦で決着')).toBeTruthy()
+  expect(screen.getByText(/次は Lv.31/)).toBeTruthy()
+})
+it('初戦で1枚も取れなかったときは次の目標を示し、1回休みの札は復習に含めない', () => {
+  const result = {
+    color: '青',
+    level: 10,
+    won: false,
+    player: 0,
+    cpu: 15,
+    automatic: true,
+    rounds: [
+      { id: 1, taken: false, ms: null, fault: true },
+      { id: 2, taken: false, ms: null, fault: false, skipped: true },
+    ],
+  }
+  const study = vi.fn()
+  render(
+    <Results
+      result={result}
+      cards={poems}
+      repeat={vi.fn()}
+      home={vi.fn()}
+      study={study}
+      history={[]}
+      nextLevel={5}
+    />,
+  )
+  expect(screen.getByText('次はこの札をねらおう！')).toBeTruthy()
+  expect(screen.getByText(/次は Lv.5/)).toBeTruthy()
+  click('取れなかった札を練習')
+  expect(study).toHaveBeenCalledWith([1])
 })

@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  window.localStorage.clear()
 })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 async function battle() {
@@ -90,7 +91,7 @@ it('音声を再生できない場合はホームに戻れる', async () => {
 it('対戦後に一度保存し、取り逃した札を練習する', async () => {
   await battle()
   click('暗記を終える')
-  reader.elapsed = 6400
+  reader.elapsed = 12000
   for (let i = 0; i < 17; i++) {
     await screen.findByText('読み上げ中')
     const btn = screen.getByRole('button', { name: poems[i].lower })
@@ -98,29 +99,39 @@ it('対戦後に一度保存し、取り逃した札を練習する', async () =
     click(i === 16 ? '結果を見る' : '次の歌へ')
   }
   await waitFor(() => expect(saveResult).toHaveBeenCalledOnce())
-  expect(screen.getByText(/相手の勝ち/)).toBeTruthy()
+  expect(await screen.findByText(/相手の勝ち/)).toBeTruthy()
+  expect(saveResult).toHaveBeenCalledWith(
+    expect.objectContaining({ automatic: true, level: 1, at: expect.any(Number) }),
+  )
   click('取れなかった札を練習')
   await screen.findByText('1 / 17 首目')
 })
 
-it('過去の成績が後で届いても先に終了した試合を残す', async () => {
+it('起動直後に対戦を押しても、履歴の復元後に正しいレベルで始まり今回の記録は1試合だけ残る', async () => {
   let resolveHistory!: (results: Awaited<ReturnType<typeof loadResults>>) => void
   vi.mocked(loadResults).mockReturnValueOnce(
     new Promise((resolve) => {
       resolveHistory = resolve
     }),
   )
-  await battle()
+  render(<App poems={poems} />)
+  await act(async () => {
+    click('対戦をはじめる')
+  })
+  expect(reader.resume).toHaveBeenCalled()
+  expect(reader.load).not.toHaveBeenCalled()
+  await act(async () =>
+    resolveHistory([{ color: '青', level: 20, automatic: true, player: 5, cpu: 12, won: false, rounds: [] }]),
+  )
+  await screen.findByText('Lv.17')
   click('暗記を終える')
   reader.elapsed = 250
-  for (const [index, card] of poems.slice(0, 17).entries()) {
+  for (const [i, card] of poems.slice(0, 17).entries()) {
     await screen.findByText('読み上げ中')
     click(card.lower)
-    click(index === 16 ? '結果を見る' : '次の歌へ')
+    click(i === 16 ? '結果を見る' : '次の歌へ')
   }
-  await act(async () => {
-    resolveHistory([{ color: '青', level: 2, player: 6, cpu: 11, won: false, rounds: [] }])
-  })
+  await screen.findByText('あなたの勝ち！')
   click('ホームに戻る')
   click('成績')
   expect(screen.getByText('2戦 1勝')).toBeTruthy()
@@ -195,4 +206,102 @@ it('保存先が開けないことを表示する', async () => {
     render(<App poems={poems} />)
   })
   expect(screen.getByRole('alert').textContent).toContain('成績')
+})
+
+it('勝利後の再戦には次の強さを使い、対戦中にはレベルを変えない', async () => {
+  await battle()
+  expect(screen.getByText('Lv.1')).toBeTruthy()
+  click('暗記を終える')
+  reader.elapsed = 250
+  for (const [i, card] of poems.slice(0, 17).entries()) {
+    await screen.findByText('読み上げ中')
+    click(card.lower)
+    click(i === 16 ? '結果を見る' : '次の歌へ')
+  }
+  const next = Number((await screen.findByText(/次は Lv\./)).textContent?.split('Lv.')[1])
+  expect(next).toBeGreaterThan(1)
+  click('もう一度対戦')
+  await screen.findByText('暗記時間')
+  expect(screen.getByText(`Lv.${next}`)).toBeTruthy()
+})
+it('手動の強さは再読込しても変わらず、おまかせに戻すと履歴から決まる', async () => {
+  const first = render(<App poems={poems} />)
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '98' } })
+  first.unmount()
+  render(<App poems={poems} />)
+  expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('98')
+  click('対戦をはじめる')
+  await screen.findByText('暗記時間')
+  expect(screen.getByText('Lv.98')).toBeTruthy()
+  click('一時停止')
+  click('対戦をやめる')
+  fireEvent.click(screen.getByRole('switch'))
+  expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('1')
+})
+it('練習を途中でやめても、回答と復習が残る', async () => {
+  render(<App poems={poems} />)
+  click('練習')
+  click('練習をはじめる')
+  await screen.findByText('1 / 20 首目')
+  click('ヒント')
+  click('いのふだ')
+  click('練習をやめる')
+  expect(saveResult).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 1, correct: false, hint: true, at: expect.any(Number) }),
+  )
+  click('図鑑')
+  expect(screen.getByText('復習')).toBeTruthy()
+})
+it('ミッションの3問練習から同じ色で対戦できる', async () => {
+  render(<App poems={poems} />)
+  fireEvent.click(screen.getByText('今日のミッション'))
+  click('3枚だけ練習')
+  for (let i = 1; i <= 3; i++) {
+    await screen.findByText(`${i} / 3 首目`)
+    const key = screen.getByRole('heading').textContent
+    click(`${key}のふだ`)
+    click(i === 3 ? '結果を見る' : '次の歌へ')
+  }
+  expect(screen.getByText('2 / 3')).toBeTruthy()
+  expect(screen.getByText('星がついた札 3枚')).toBeTruthy()
+  expect(screen.getByText('覚えた札 0枚')).toBeTruthy()
+  click('この色で対戦')
+  await screen.findByText('暗記時間')
+  expect(reader.close).toHaveBeenCalledOnce()
+})
+
+it('結果が見えた直後に再読み込みしても成績が消えないよう、保存完了後に結果へ進む', async () => {
+  let release!: () => void
+  vi.mocked(saveResult).mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = resolve
+    }),
+  )
+  await battle()
+  click('暗記を終える')
+  reader.elapsed = 250
+  for (const [i, card] of poems.slice(0, 17).entries()) {
+    await screen.findByText('読み上げ中')
+    click(card.lower)
+    click(i === 16 ? '結果を見る' : '次の歌へ')
+  }
+  expect(screen.queryByText('あなたの勝ち！')).toBeNull()
+  expect(screen.getByRole('status').textContent).toContain('成績を保存')
+  await act(async () => release())
+  expect(await screen.findByText('あなたの勝ち！')).toBeTruthy()
+})
+
+it('設定を保存できない場合も知らせて、この画面ではレベルを変更できる', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw Error('読込不可')
+  })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw Error('保存不可')
+  })
+  await act(async () => {
+    render(<App poems={poems} />)
+  })
+  click('レベルを上げる')
+  expect(screen.getByRole('alert').textContent).toContain('レベル設定')
+  expect(screen.getByText('Lv.2')).toBeTruthy()
 })

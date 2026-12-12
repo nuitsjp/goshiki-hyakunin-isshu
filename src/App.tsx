@@ -1,26 +1,70 @@
-import { useEffect, useState } from 'react'
-import { Lobby, type Selection } from './Lobby'
+import { useEffect, useRef, useState } from 'react'
+import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
-import { Practice, Results } from './Study'
+import { Results } from './Study'
+import { Practice } from './Practice'
+import { Missions, useDaily } from './Collection'
 import { Reader } from './sound'
-import { loadResults, saveResult, type Result } from './records'
-import type { Poem } from './game'
+import { loadResults, saveResult, type Entry, type Result } from './records'
+import { recommend } from './recommend'
+import { book } from './progress'
+import { colors, type Color, type Poem } from './game'
 
-type Screen = 'home' | 'loading' | 'error' | { reader: Reader } | { result: Result }
+type Screen =
+  | 'home'
+  | 'loading'
+  | 'saving'
+  | 'error'
+  | { reader: Reader; level: number; automatic: boolean }
+  | { result: Result }
+
+const levelKey = (color: Color) => `karuta-level-${color}`
+
+function PracticeProgress({ cards, history }: { cards: Poem[]; history: Entry[] }) {
+  const plan = useDaily(cards, history)
+  const marks = book(cards, history)
+  return (
+    <>
+      <p>
+        <span>星がついた札 {marks.filter((m) => m.stars > 0).length}枚</span>　
+        <span>覚えた札 {marks.filter((m) => m.stars >= 2).length}枚</span>
+      </p>
+      <Missions plan={plan} />
+    </>
+  )
+}
 
 export function App({ poems }: { poems: Poem[] }) {
   const [screen, setScreen] = useState<Screen>('home')
-  const [selection, setSelection] = useState<Selection>({ mode: 'battle', color: '青', level: 3 })
-  const [results, setResults] = useState<Result[]>([])
+  const [selection, setSelection] = useState<Selection>({ mode: 'battle', color: '青' })
+  const restoring = useRef<Promise<Entry[]> | null>(null)
+  const [history, setHistory] = useState<Entry[]>([])
+  const [manual, setManual] = useState<Manual>({})
   const [muted, setMuted] = useState(false)
   const [storageProblem, setStorageProblem] = useState(false)
-  const reader = typeof screen === 'object' && 'reader' in screen ? screen.reader : undefined
+  const session = typeof screen === 'object' && 'reader' in screen ? screen : undefined
+  const reader = session?.reader
   const cards = poems.filter((card) => card.color === selection.color)
 
   useEffect(() => {
-    loadResults()
-      .then((history) => setResults((current) => [...current, ...history]))
-      .catch(() => setStorageProblem(true))
+    try {
+      const levels: Manual = {}
+      for (const color of colors) {
+        const level = Number(window.localStorage.getItem(levelKey(color)))
+        if (Number.isInteger(level) && level >= 1 && level <= 100) levels[color] = level
+      }
+      setManual(levels)
+    } catch {
+      setStorageProblem(true)
+    }
+    restoring.current = loadResults().catch(() => {
+      setStorageProblem(true)
+      return []
+    })
+    restoring.current.then((saved) => {
+      setHistory(saved)
+      restoring.current = null
+    })
   }, [])
 
   useEffect(
@@ -30,7 +74,19 @@ export function App({ poems }: { poems: Poem[] }) {
     [reader],
   )
 
+  function setLevel(color: Color, level?: number) {
+    setManual({ ...manual, [color]: level })
+    try {
+      if (level === undefined) window.localStorage.removeItem(levelKey(color))
+      else window.localStorage.setItem(levelKey(color), String(level))
+    } catch {
+      setStorageProblem(true)
+    }
+  }
+
   async function start(request: Selection) {
+    const fixed = manual[request.color]
+    const saved = restoring.current
     setSelection(request)
     setScreen('loading')
     let voice: Reader | undefined
@@ -38,17 +94,30 @@ export function App({ poems }: { poems: Poem[] }) {
       voice = new Reader()
       voice.mute(muted)
       await voice.resume()
-      setScreen({ reader: voice })
+      const current = saved ? await saved : history
+      const level =
+        fixed ??
+        recommend(
+          poems.filter((card) => card.color === request.color),
+          current,
+        )
+      setScreen({ reader: voice, level, automatic: fixed === undefined })
     } catch {
       voice?.close()
       setScreen('error')
     }
   }
 
-  function finish(result: Result) {
+  function record(entry: Entry) {
+    setHistory((current) => [entry, ...current])
+    return saveResult(entry).catch(() => setStorageProblem(true))
+  }
+
+  async function finish(match: Result, automatic: boolean) {
+    const result = { ...match, at: Date.now(), automatic }
+    setScreen('saving')
+    await record(result)
     setScreen({ result })
-    setResults((current) => [result, ...current])
-    saveResult(result).catch(() => setStorageProblem(true))
   }
 
   function toggle() {
@@ -62,8 +131,25 @@ export function App({ poems }: { poems: Poem[] }) {
 
   function view() {
     if (screen === 'home') {
-      return <Lobby initial={selection} start={start} results={results} muted={muted} toggle={toggle} />
+      return (
+        <Lobby
+          initial={selection}
+          start={start}
+          history={history}
+          manual={manual}
+          setLevel={setLevel}
+          poems={poems}
+          muted={muted}
+          toggle={toggle}
+        />
+      )
     }
+    if (screen === 'saving')
+      return (
+        <main className="message" role="status">
+          成績を保存しています…
+        </main>
+      )
     if (screen === 'loading')
       return (
         <main className="message" role="status">
@@ -80,22 +166,28 @@ export function App({ poems }: { poems: Poem[] }) {
           </button>
         </main>
       )
+    const color = selection.color
+    const battle = () => start({ mode: 'battle', color })
     if ('result' in screen) {
       return (
         <Results
           result={screen.result}
           cards={cards}
+          history={history.slice(1)}
+          nextLevel={manual[color] ?? recommend(cards, history)}
           home={home}
-          repeat={() => start(selection)}
-          study={(ids) => start({ ...selection, mode: 'practice', ids })}
+          repeat={battle}
+          study={(ids) => start({ color, mode: 'practice', ids })}
         />
       )
     }
-    const session = { reader: screen.reader, muted, toggle, exit: home, cards }
+    const props = { reader: screen.reader, muted, toggle, exit: home, cards }
     return selection.mode === 'battle' ? (
-      <Arena {...session} level={selection.level} done={finish} />
+      <Arena {...props} level={screen.level} done={(match) => finish(match, screen.automatic)} />
     ) : (
-      <Practice {...session} ids={selection.ids} />
+      <Practice {...props} ids={selection.ids} onAnswer={record} battle={battle}>
+        <PracticeProgress cards={cards} history={history} />
+      </Practice>
     )
   }
 
@@ -103,7 +195,7 @@ export function App({ poems }: { poems: Poem[] }) {
     <>
       {storageProblem && !reader && (
         <div role="alert" className="warning">
-          このブラウザーでは成績の読み込みか保存に失敗しました。
+          このブラウザーでは成績やレベル設定の読み込みか保存に失敗しました。
         </div>
       )}
       {view()}

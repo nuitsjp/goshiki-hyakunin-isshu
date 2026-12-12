@@ -20,7 +20,7 @@ const tick = (amount: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(amount)
   })
-async function setup(cards = poems, level = 5) {
+async function setup(cards = poems, level = 100) {
   const reader = mockReader()
   const done = vi.fn()
   const exit = vi.fn()
@@ -92,7 +92,7 @@ it('17首の対戦を最後まで進め、結果を一度だけ渡す', async ()
     await next(card.id === 17 ? '結果を見る' : '次の歌へ')
   }
   expect(done).toHaveBeenCalledOnce()
-  expect(done.mock.calls[0][0]).toMatchObject({ player: 17, cpu: 0, won: true, level: 5, color: '青' })
+  expect(done.mock.calls[0][0]).toMatchObject({ player: 17, cpu: 0, won: true, level: 100, color: '青' })
 })
 
 it('両者のお手つきで17首目が同点になると、決定戦の1枚を得点に足さずに勝者を記録する', async () => {
@@ -101,7 +101,7 @@ it('両者のお手つきで17首目が同点になると、決定戦の1枚を�
     if (index === 17) return { ...card, key: 'ちい' }
     return card
   })
-  const { reader, done } = await setup(cards, 3)
+  const { reader, done } = await setup(cards, 75)
   click('暗記を終える')
   for (let index = 0; index < 16; index++) {
     reader.elapsed = index % 2 ? 6600 : 200
@@ -124,6 +124,7 @@ it('両者のお手つきで17首目が同点になると、決定戦の1枚を�
   expect(done).toHaveBeenCalledOnce()
   expect(done.mock.calls[0][0]).toMatchObject({ won: true, player: 7, cpu: 7 })
   expect(done.mock.calls[0][0].rounds).toHaveLength(17)
+  expect(done.mock.calls[0][0].decider).toMatchObject({ id: 18, taken: true, ms: 200 })
 })
 
 it('他のタブを開くと自動で中断する', async () => {
@@ -133,4 +134,21 @@ it('他のタブを開くと自動で中断する', async () => {
   fireEvent(document, new Event('visibilitychange'))
   expect(reader.pause).toHaveBeenCalledOnce()
   expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+it('初心者は音声の終わりからさらに札を探せる。相手より早いタップなら自分の点になる', async () => {
+  const { reader } = await setup(poems, 1)
+  click('暗記を終える')
+  reader.elapsed = 7900
+  await tick(80)
+  expect(screen.getByText('読み上げ中')).toBeTruthy()
+  click('あのふだ')
+  expect(screen.getByText('あなたが取りました')).toBeTruthy()
+  await next()
+  reader.elapsed = 9560
+  await tick(60)
+  expect(screen.getByText('相手が取りました')).toBeTruthy()
+  reader.elapsed = 10100
+  await tick(60)
+  expect(screen.getByText('3 / 17 首目')).toBeTruthy()
 })

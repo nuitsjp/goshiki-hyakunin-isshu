@@ -30,3 +30,10 @@ it('ビルドした配信物の中に音声のクレジットが含まれる', (
   expect(settings.hosting.public).toBe('dist')
   expect(readFileSync('public/about.html', 'utf8')).toContain('Mei')
 })
+
+it('うたちゃんの挿絵を背景の透ける軽いWebPで配信する', () => {
+  const file = readFileSync('public/usagi.webp')
+  expect(file.toString('ascii', 8, 12)).toBe('WEBP')
+  expect(file.includes('ALPH')).toBe(true)
+  expect(file.length).toBeLessThan(25000)
+})

@@ -10,15 +10,28 @@ import {
   Volume2,
   VolumeX,
   X,
-  Star,
+  LibraryBig,
+  Minus,
+  Plus,
 } from 'lucide-react'
-import { type Color, colors, levels } from './game'
-import { type Result, summarize } from './records'
+import { type Color, colors, type Poem, rival } from './game'
+import { type Entry, battles, summarize } from './records'
+import { recommend } from './recommend'
+import { book, reviewIds } from './progress'
+import { Collection, Missions, useDaily } from './Collection'
 import s from './Lobby.module.css'
 
-export type Selection = { mode: 'battle' | 'practice'; level: number; color: Color; ids?: number[] }
+export type Selection = { mode: 'battle' | 'practice'; color: Color; ids?: number[] }
 type Settings = { muted: boolean; toggle: () => void }
-type Props = Settings & { initial: Selection; results: Result[]; start: (choice: Selection) => void }
+export type Manual = Partial<Record<Color, number>>
+type Props = Settings & {
+  initial: Selection
+  history: Entry[]
+  poems: Poem[]
+  manual: Manual
+  setLevel: (color: Color, level?: number) => void
+  start: (choice: Selection) => void
+}
 
 export function SoundButton({ muted, toggle }: Settings) {
   return (
@@ -49,17 +62,86 @@ export function Modal({ title, children, close }: { title: string; children: Rea
 const tabs = [
   { id: 'battle', label: '対戦', icon: Swords },
   { id: 'practice', label: '練習', icon: BookOpen },
+  { id: 'book', label: '図鑑', icon: LibraryBig },
   { id: 'stats', label: '成績', icon: Trophy },
 ] as const
 
-export function Lobby({ initial, results, start, muted, toggle }: Props) {
+function Rival({ level, manual, change }: { level: number; manual: boolean; change: (n?: number) => void }) {
+  const { known } = rival(level)
+  return (
+    <div className={s.rival}>
+      <img src="/usagi.webp" alt="" width="76" height="76" />
+      <div className={s.profile}>
+        <div>
+          <b>うたちゃん</b>
+          <span aria-live="polite">Lv.{level}</span>
+        </div>
+        <p>{known ? `${known}枚覚えたよ！` : 'いっしょに覚えよう！'}</p>
+      </div>
+      <button
+        className={s.auto}
+        type="button"
+        role="switch"
+        aria-label="おまかせ"
+        aria-checked={!manual}
+        onClick={() => change(manual ? undefined : level)}
+      >
+        <span />
+        おまかせ
+      </button>
+      <div className={s.slider}>
+        <button
+          type="button"
+          aria-label="レベルを下げる"
+          disabled={level === 1}
+          onClick={() => change(level - 1)}
+        >
+          <Minus size={20} />
+        </button>
+        <input
+          type="range"
+          min={1}
+          max={100}
+          step={1}
+          aria-label="相手のレベル"
+          value={level}
+          onChange={(e) => change(Number(e.currentTarget.value))}
+        />
+        <button
+          type="button"
+          aria-label="レベルを上げる"
+          disabled={level === 100}
+          onClick={() => change(level + 1)}
+        >
+          <Plus size={20} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function Lobby({ initial, history, poems, manual, setLevel, start, muted, toggle }: Props) {
   const [page, setPage] = useState<(typeof tabs)[number]['id']>(initial.mode)
   const [color, setColor] = useState(initial.color)
-  const [level, setLevel] = useState(initial.level)
-  const [weakOnly, setWeakOnly] = useState(false)
+  const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
   const [help, setHelp] = useState(false)
-  const weak = summarize(results, color).weak
+  const cards = poems.filter((card) => card.color === color)
+  const level = manual[color] ?? recommend(cards, history)
+  const marks = book(poems, history)
+  const weak = reviewIds(marks.filter((m) => m.card.color === color))
+  const plan = useDaily(cards, history)
   const battle = page === 'battle'
+  const results = battles(history)
+  const study = (ids: number[]) => start({ mode: 'practice', color, ids })
+  function choose(name: Color) {
+    setColor(name)
+    setGroup('all')
+  }
+  function begin() {
+    if (battle) start({ color, mode: 'battle' })
+    else if (group === 'all') start({ color, mode: 'practice' })
+    else study(group === 'weak' ? weak : plan.quick)
+  }
   return (
     <div className={s.lobby}>
       <header className={s.header}>
@@ -88,32 +170,25 @@ export function Lobby({ initial, results, start, muted, toggle }: Props) {
           <SoundButton muted={muted} toggle={toggle} />
         </div>
       </header>
-      {page === 'stats' ? (
+      {page === 'book' ? (
+        <Collection color={color} poems={poems} history={history} choose={choose} study={study} />
+      ) : page === 'stats' ? (
         <main className={s.stats}>
           <h1>対戦成績</h1>
-          <p>勝った相手に星がつきます。成績はこのブラウザーに保存されます。</p>
+          <p>勝てた相手の最高レベルを色ごとに記録します。成績はこのブラウザーに保存されます。</p>
           <div className={s.table}>
             {colors.map((name, i) => {
               const row = summarize(results, name)
+              const ids = reviewIds(marks.filter((m) => m.card.color === name))
               return (
                 <div key={name} className={s.row}>
                   <div className={s.set}>
                     <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }} />
                     {name}
                   </div>
-                  <div className={s.stars}>
-                    {levels.map(({ name }, j) => {
-                      const won = row.cleared.includes(j + 1)
-                      return (
-                        <Star
-                          key={name}
-                          aria-label={name + (won ? 'に勝利' : 'は未勝利')}
-                          role="img"
-                          color={won ? '#b57915' : '#d5cbb4'}
-                          fill={won ? '#edb636' : 'none'}
-                        />
-                      )
-                    })}
+                  <div className={s.best}>
+                    <Trophy size={18} />
+                    {row.highest ? `最高 Lv.${row.highest}` : '未勝利'}
                   </div>
                   <span>
                     {row.games}戦 {row.wins}勝
@@ -121,11 +196,11 @@ export function Lobby({ initial, results, start, muted, toggle }: Props) {
                   <strong>{row.games ? `${Math.round((100 * row.wins) / row.games)}%` : '—'}</strong>
                   <button
                     type="button"
-                    disabled={!row.weak.length}
+                    disabled={!ids.length}
                     aria-label={`${name}の苦手な札を練習`}
-                    onClick={() => start({ mode: 'practice', color: name, level, ids: row.weak })}
+                    onClick={() => start({ mode: 'practice', color: name, ids })}
                   >
-                    苦手 {row.weak.length}枚 <ChevronRight size={17} />
+                    苦手 {ids.length}枚 <ChevronRight size={17} />
                   </button>
                 </div>
               )
@@ -147,15 +222,7 @@ export function Lobby({ initial, results, start, muted, toggle }: Props) {
               <legend>札の色</legend>
               <div className={s.colors}>
                 {colors.map((name, i) => (
-                  <button
-                    type="button"
-                    key={name}
-                    aria-pressed={color === name}
-                    onClick={() => {
-                      setColor(name)
-                      setWeakOnly(false)
-                    }}
-                  >
+                  <button type="button" key={name} aria-pressed={color === name} onClick={() => choose(name)}>
                     <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }}>
                       {color === name && <Check size={22} strokeWidth={3} />}
                     </span>
@@ -165,59 +232,43 @@ export function Lobby({ initial, results, start, muted, toggle }: Props) {
               </div>
             </fieldset>
             {battle ? (
-              <fieldset>
-                <legend>相手の強さ</legend>
-                <div className={s.levels}>
-                  {levels.map(({ name }, i) => (
-                    <button
-                      type="button"
-                      aria-pressed={level === i + 1}
-                      key={name}
-                      onClick={() => setLevel(i + 1)}
-                    >
-                      <small aria-hidden="true">Lv.{i + 1}</small>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              <Rival level={level} manual={manual[color] !== undefined} change={(n) => setLevel(color, n)} />
             ) : (
               <fieldset>
                 <legend>練習する札</legend>
                 <div className={s.levels}>
-                  <button type="button" aria-pressed={!weakOnly} onClick={() => setWeakOnly(false)}>
+                  <button type="button" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>
                     全20枚
+                  </button>
+                  <button type="button" aria-pressed={group === 'quick'} onClick={() => setGroup('quick')}>
+                    3枚だけ
                   </button>
                   <button
                     type="button"
                     aria-label="苦手な札"
-                    aria-pressed={weakOnly}
+                    aria-pressed={group === 'weak'}
                     disabled={!weak.length}
-                    onClick={() => setWeakOnly(true)}
+                    onClick={() => setGroup('weak')}
                   >
                     苦手な札（{weak.length}枚）
                   </button>
                 </div>
               </fieldset>
             )}
-            <button
-              type="button"
-              className="primary"
-              onClick={() =>
-                start({ color, level, mode: page, ...(!battle && weakOnly ? { ids: weak } : {}) })
-              }
-            >
+            <button type="button" className="primary" onClick={begin}>
               {battle ? '対戦' : '練習'}をはじめる
               <ArrowRight />
             </button>
-            <p className={s.note}>
-              {battle ? 'コンピューターと対戦 ・ 1試合 約3分' : '上の句を聞いて、4枚から下の句を選ぼう'}
-            </p>
+            <Missions plan={plan} study={study} battle={() => start({ color, mode: 'battle' })} />
           </section>
         </main>
       )}
       {help && (
         <Modal title="遊び方" close={() => setHelp(false)}>
+          <h3>うたちゃんと対戦</h3>
+          <p>
+            「おまかせ」では、色ごとの勝敗や練習をもとに次の試合の強さが決まります。試合中は変わりません。＋と−やスライダーでレベルを1〜100に固定できます。
+          </p>
           <h3>札を覚える</h3>
           <p>
             選んだ色の20枚を並べます。手前があなたの陣地です。暗記の1分間は、札を押すと決まり字と上の句を確認できます。
@@ -232,7 +283,11 @@ export function Lobby({ initial, results, start, muted, toggle }: Props) {
           </p>
           <h3>練習する</h3>
           <p>
-            決まり字は、どの歌か分かる最初の数音です。練習では、決まり字をヒントにして下の句を覚えましょう。対戦で取り負けた回数が多い札が「苦手な札」に並びます。
+            決まり字は、どの歌か分かる最初の数音です。練習では、決まり字をヒントにして下の句を覚えましょう。取り逃した札や練習でまちがえた札は「苦手な札」に並びます。対戦で取るか、練習でヒントなしで正解すると復習の印が消えます。
+          </p>
+          <h3>百首図鑑とミッション</h3>
+          <p>
+            覚えた札の星を集めましょう。今日のミッションは色ごとに3つ、毎日午前0時に新しくなります。「3枚だけ」で今日の課題や苦手な札を練習できます。
           </p>
           <a href="/about.html" target="_blank" rel="noreferrer">
             音声・素材とプライバシー

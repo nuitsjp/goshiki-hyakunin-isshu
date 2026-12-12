@@ -1,6 +1,16 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Hand, Pause, Play, SkipForward, Timer } from 'lucide-react'
-import { advance, createGame, decide, levels, prefix, regulation, type Game, type Poem } from './game'
+import {
+  advance,
+  createGame,
+  decide,
+  finishAt,
+  prefix,
+  regulation,
+  timeoutAt,
+  type Game,
+  type Poem,
+} from './game'
 import { Modal, SoundButton } from './Lobby'
 import type { Reader } from './sound'
 import { TrackError, useTrack } from './Track'
@@ -118,6 +128,7 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
         cpu: updated.cpu,
         won: updated.winner === 'player',
         rounds: updated.rounds,
+        ...(updated.decider ? { decider: updated.decider } : {}),
       })
     } else {
       setGame(updated)
@@ -142,13 +153,12 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
   const tick = useEffectEvent(() => {
     const elapsed = reader.elapsed
     const state = judge(elapsed)
-    const over = elapsed >= target.timing.duration
-    if (elapsed >= target.timing.duration + (state.taken ? 450 : 1400)) {
+    if (elapsed >= finishAt(state)) {
       next(state)
       return
     }
     if (state.taken || timeout) return
-    if (over) setTimeoutFlag(true)
+    if (elapsed >= timeoutAt(state)) setTimeoutFlag(true)
     else setLine(subtitle(target, elapsed))
   })
 
@@ -228,7 +238,10 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
             </div>
             <span>場 {game.pot}枚</span>
             <div>
-              Lv.{level} {levels[level - 1].name}
+              <span className={s.rivalName}>
+                <img src="/usagi.webp" alt="うたちゃん" width="26" height="26" />
+                Lv.{level}
+              </span>
               <b>{game.cpu}</b>
             </div>
           </div>

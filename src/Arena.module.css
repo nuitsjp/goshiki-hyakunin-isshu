@@ -195,6 +195,18 @@
 .scores div {
   min-width: 35%;
 }
+.rivalName {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.rivalName img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
 .scores span {
   white-space: nowrap;
   color: var(--muted);

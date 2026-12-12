@@ -1,21 +1,30 @@
+import type { Round } from './game'
+
+export type Answer = {
+  color: string
+  id: number
+  correct: boolean
+  hint: boolean
+  ms: number
+  at: number
+}
+
 export type Result = {
+  at?: number
+  automatic?: boolean
+  decider?: Round
   color: string
   level: number
   won: boolean
   player: number
   cpu: number
-  rounds: {
-    id: number
-    taken: boolean
-    fault: boolean
-    ms: number | null
-  }[]
+  rounds: Round[]
 }
 
-type CardSummary = {
-  taken: number
-  missed: number
-  faults: number
+export type Entry = Result | Answer
+
+export function battles(entries: Entry[]) {
+  return entries.filter((entry) => 'rounds' in entry)
 }
 
 const DATABASE_NAME = 'goshiki-hyakunin-isshu-records'
@@ -43,7 +52,7 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
-export async function saveResult(result: Result): Promise<void> {
+export async function saveResult(result: Entry): Promise<void> {
   const database = await openDatabase()
   try {
     await new Promise<void>((resolve, reject) => {
@@ -58,13 +67,13 @@ export async function saveResult(result: Result): Promise<void> {
   }
 }
 
-export async function loadResults(): Promise<Result[]> {
+export async function loadResults(): Promise<Entry[]> {
   const database = await openDatabase()
   try {
-    return await new Promise<Result[]>((resolve, reject) => {
+    return await new Promise<Entry[]>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, 'readonly')
       const request = transaction.objectStore(STORE_NAME).getAll()
-      request.onsuccess = () => resolve([...(request.result as Result[])].reverse())
+      request.onsuccess = () => resolve([...(request.result as Entry[])].reverse())
       request.onerror = () => reject(request.error)
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
@@ -74,54 +83,12 @@ export async function loadResults(): Promise<Result[]> {
   }
 }
 
-export function summarize(
-  results: Result[],
-  color: string,
-): {
-  games: number
-  wins: number
-  cleared: number[]
-  weak: number[]
-} {
-  const matchingResults = results.filter((result) => result.color === color)
-  const clearedLevels = new Set<number>()
-  const cards = new Map<number, CardSummary>()
-  let wins = 0
-
-  for (const result of matchingResults) {
-    if (result.won) {
-      wins += 1
-      clearedLevels.add(result.level)
-    }
-
-    for (const round of result.rounds) {
-      const card = cards.get(round.id) ?? { taken: 0, missed: 0, faults: 0 }
-      if (round.taken) {
-        card.taken += 1
-      } else {
-        card.missed += 1
-      }
-      if (round.fault) {
-        card.faults += 1
-      }
-      cards.set(round.id, card)
-    }
-  }
-
-  const weak = [...cards.entries()]
-    .filter(([, card]) => card.missed > card.taken)
-    .sort(([firstId, first], [secondId, second]) => {
-      const difference = second.missed - second.taken - (first.missed - first.taken)
-      if (difference !== 0) return difference
-      if (second.faults !== first.faults) return second.faults - first.faults
-      return firstId - secondId
-    })
-    .map(([id]) => id)
-
+export function summarize(results: Result[], color: string) {
+  const played = results.filter((result) => result.color === color)
+  const won = played.filter((result) => result.won)
   return {
-    games: matchingResults.length,
-    wins,
-    cleared: [...clearedLevels].sort((first, second) => first - second),
-    weak,
+    games: played.length,
+    wins: won.length,
+    highest: won.reduce((best, match) => Math.max(best, match.level), 0),
   }
 }

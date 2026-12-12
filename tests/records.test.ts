@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadResults, saveResult, summarize, type Result } from '../src/records'
+import { loadResults, saveResult, summarize, battles, type Answer, type Result } from '../src/records'
 
 const databaseName = 'goshiki-hyakunin-isshu-records'
 
@@ -40,6 +40,21 @@ describe('成績のIndexedDB入出力', () => {
     await saveResult(second)
 
     await expect(loadResults()).resolves.toEqual([second, first])
+  })
+
+  it('練習1問ずつと対戦を同じ順序で残し、対戦だけを抜き出せる', async () => {
+    const answer: Answer = { color: '青', id: 11, correct: true, hint: false, ms: 1023, at: 30 }
+    const match = result({
+      color: '青',
+      automatic: true,
+      at: 20,
+      decider: { id: 16, taken: true, fault: false, ms: 900 },
+    })
+    await saveResult(match)
+    await saveResult(answer)
+    const entries = await loadResults()
+    expect(entries).toEqual([answer, match])
+    expect(battles(entries)).toEqual([match])
   })
 
   it('保存失敗をrejectする', async () => {
@@ -169,51 +184,19 @@ describe('成績の集計', () => {
     expect(summarize(results, 'あか')).toEqual({
       games: 4,
       wins: 3,
-      cleared: [1, 3],
-      weak: [],
+      highest: 3,
     })
   })
 
-  it('取れなかった差、同差のお手つき数、札番号の順に苦手札を返す', () => {
-    const results = [
-      result({
-        rounds: [
-          { id: 5, taken: false, fault: true, ms: null },
-          { id: 5, taken: false, fault: true, ms: null },
-          { id: 5, taken: true, fault: false, ms: 100 },
-          { id: 7, taken: false, fault: false, ms: null },
-          { id: 7, taken: false, fault: false, ms: null },
-          { id: 7, taken: true, fault: false, ms: 100 },
-          { id: 9, taken: false, fault: false, ms: null },
-          { id: 11, taken: false, fault: false, ms: null },
-          { id: 11, taken: true, fault: false, ms: 100 },
-        ],
-      }),
-      result({
-        color: 'あか',
-        won: false,
-        rounds: [
-          { id: 5, taken: false, fault: false, ms: null },
-          { id: 7, taken: false, fault: false, ms: null },
-          { id: 9, taken: false, fault: false, ms: null },
-          { id: 11, taken: false, fault: false, ms: null },
-        ],
-      }),
-      result({
-        color: 'あお',
-        rounds: [{ id: 1, taken: false, fault: true, ms: null }],
-      }),
-    ]
-
-    expect(summarize(results, 'あか').weak).toEqual([5, 7, 9, 11])
+  it('未勝利の色には到達した勝利レベルを付けない', () => {
+    expect(summarize([result({ won: false, level: 100 })], 'あか')).toEqual({ games: 1, wins: 0, highest: 0 })
   })
 
   it('一致する成績がなければ空の集計を返す', () => {
     expect(summarize([result({ color: 'あお' })], 'みどり')).toEqual({
       games: 0,
       wins: 0,
-      cleared: [],
-      weak: [],
+      highest: 0,
     })
   })
 })

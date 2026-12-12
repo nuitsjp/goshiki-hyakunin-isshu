@@ -74,22 +74,26 @@
 }
 .end {
   width: min(100%, 380px);
-  margin: 8vh auto;
+  margin: clamp(18px, 4vh, 52px) auto;
   display: grid;
   justify-items: center;
   gap: 18px;
 }
-.end strong {
+.end :where(p span) {
+  white-space: nowrap;
+  display: inline-block;
+}
+.end > strong {
   font: 700 3rem var(--serif);
   color: var(--accent);
 }
 .results {
-  padding-top: clamp(24px, 6vh, 74px);
+  padding-top: clamp(18px, 3vh, 48px);
 }
 .results h1 {
   font-size: clamp(32px, 4.8vw, 56px);
   color: var(--accent);
-  margin: 14px 0;
+  margin: 8px 0;
 }
 .results h1 svg {
   width: 0.8em;
@@ -114,8 +118,8 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border-block: 1px solid #b99c6a;
-  padding: 22px 0;
-  margin: 30px auto;
+  padding: 14px 0;
+  margin: 18px auto;
 }
 .metrics :where(div + div) {
   border-left: 1px solid var(--line);
@@ -283,5 +287,88 @@
   .feedback b {
     font-size: 1rem;
     margin: 0;
+  }
+}
+
+.growth {
+  margin: 16px auto 0;
+  background: linear-gradient(110deg, #fffdf6, #faefd8);
+  border: 1px solid #dac39b;
+  padding: 16px clamp(12px, 4vw, 42px);
+  border-radius: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(12px, 3vw, 28px);
+  text-align: left;
+  line-height: 1.6;
+}
+.growth h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.15rem;
+  color: #875313;
+  margin-bottom: 5px;
+}
+.growth b {
+  display: block;
+  color: var(--accent);
+}
+.growth p:last-child {
+  margin-top: 6px;
+}
+.metrics span {
+  color: var(--muted);
+}
+.next {
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.results details {
+  max-width: 620px;
+  margin: 12px auto 0;
+}
+.review > button {
+  margin: 0 auto 16px;
+  font-size: 1.05rem;
+  max-width: 400px;
+}
+@media (max-width: 520px) {
+  .growth {
+    position: relative;
+    display: block;
+  }
+  .growth img {
+    width: 56px;
+    height: 56px;
+    position: absolute;
+    right: 10px;
+    top: 7px;
+  }
+  .growth b {
+    padding-right: 42px;
+  }
+  .metrics span {
+    font-size: 0.8rem;
+  }
+  .metrics {
+    margin: 14px 0;
+  }
+  .score {
+    font-size: 1rem;
+    gap: 10px;
+  }
+  .score b {
+    font-size: 2rem;
+  }
+  .score span {
+    width: 5em;
+  }
+  .results h1 {
+    font-size: clamp(1.6rem, 7.9vw, 2rem);
+  }
+  .results .actions {
+    gap: 10px;
   }
 }
