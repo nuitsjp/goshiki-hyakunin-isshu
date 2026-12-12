@@ -62,13 +62,14 @@ export function recommend(cards: Poem[], history: Entry[]) {
   for (const item of history) {
     if (item.color !== cards[0].color) continue
     if ('rounds' in item) {
+      if (item.special) continue
       if (item.automatic) matches.push(item)
       if (matches.length === 5) break
       if (item.automatic === undefined && item.won) {
         // 以前の5段階の試合では、勝てたときの獲得枚数を控えめな初期値に使う。
         initial = Math.max(initial, (item.player - 8) * 2)
       }
-    } else if (!matches.length && remainingAnswers > 0) {
+    } else if (!item.play && !matches.length && remainingAnswers > 0) {
       const recent = answers.get(item.id) ?? []
       if (recent.length === 2) continue
       recent.push(item)

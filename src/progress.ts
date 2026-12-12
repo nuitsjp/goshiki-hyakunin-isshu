@@ -25,6 +25,7 @@ function updateBook(marks: Mark[], history: Entry[]) {
   const byId = new Map(marks.map((mark) => [mark.card.id, mark]))
   for (let index = history.length - 1; index >= 0; index--) {
     const entry = history[index]
+    if ('rounds' in entry && entry.special) continue
     if ('id' in entry) {
       const mark = byId.get(entry.id)
       if (!mark) continue
@@ -111,7 +112,7 @@ export function daily(cards: Poem[], history: Entry[], now: number) {
   const today: Entry[] = []
   const recent: Result[] = []
   for (const entry of history) {
-    if (entry.color !== cards[0].color) continue
+    if (entry.color !== cards[0].color || ('rounds' in entry && entry.special)) continue
     const at = entry.at ?? 0
     if (at < start) {
       prior.push(entry)

@@ -1,6 +1,7 @@
 import { colors, regulation, type Color, type Round } from './game.ts'
 import type { Entry, Result } from './records.ts'
 
+const modes = [undefined, 'teach', 'listen', 'flick', 'trip'] as const
 const magic = 0x4b
 const version = 1
 export const blockSize = 50
@@ -50,7 +51,7 @@ export function pack(entries: unknown) {
       const at = integer(entry.at)
       // 練習中の短い間隔を差分にする。時計が戻ったときは絶対時刻で保存する。
       const flags = flag(entry.correct, 1) | flag(entry.hint, 2) | (at < previous ? 4 : 0)
-      out.push(0, entry.id, flags)
+      out.push(0, entry.id, flags | (integer(modes.indexOf(entry.play)) << 3))
       write(entry.ms)
       write(at < previous ? at : at - previous)
       previous = at
@@ -65,7 +66,7 @@ export function pack(entries: unknown) {
       (automatic === undefined ? 0 : 4 | flag(automatic, 8)) |
       (decider === undefined ? 0 : 16)
     out.push(
-      1,
+      entry.special === 'pair' ? 10 : entry.special === 'echo' ? 11 : 1,
       color * 32 + flags,
       integer(entry.level, 1, 100),
       integer(entry.player, 0, regulation),
@@ -115,15 +116,16 @@ export function unpack(data: Uint8Array): Entry[] {
     if (type === 0) {
       const id = integer(byte(), 1, 100)
       const color = colors[Math.floor((id - 1) / 20)]
-      const flags = integer(byte(), 0, 7)
+      const flags = integer(byte(), 0, modes.length * 8 - 1)
+      const play = modes[flags >> 3]
       const ms = read()
       const at = integer(read() + (flags & 4 ? 0 : previous))
-      entries.push({ id, color, correct: !!(flags & 1), hint: !!(flags & 2), ms, at })
+      entries.push({ ...(play && { play }), id, color, correct: !!(flags & 1), hint: !!(flags & 2), ms, at })
       previous = at
       continue
     }
 
-    check(type === 1)
+    check(type === 1 || type === 10 || type === 11)
     const flags = byte()
     const color = flags >> 5
     check(colors[color] && (!(flags & 8) || flags & 4))
@@ -135,6 +137,8 @@ export function unpack(data: Uint8Array): Entry[] {
       cpu: integer(byte(), 0, regulation),
       rounds: [],
     }
+    if (type === 10) game.special = 'pair'
+    if (type === 11) game.special = 'echo'
     if (flags & 2) game.at = read()
     if (flags & 4) game.automatic = !!(flags & 8)
     const used = new Set<number>()

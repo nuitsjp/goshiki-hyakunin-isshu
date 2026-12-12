@@ -63,7 +63,8 @@ export type Game = {
   time: number | null
   rounds: Round[]
   decider?: Round
-  winner: Side | null
+  replay?: Round[]
+  winner: Side | 'draw' | null
 }
 
 export function shuffle<T>(items: T[], random: Random = Math.random) {
@@ -84,10 +85,14 @@ export function prefix([target, ...others]: Poem[]) {
   return target.key.slice(0, length)
 }
 
-function plan(game: Pick<Game, 'level' | 'known' | 'remaining' | 'board'>, random: Random) {
+function plan(game: Pick<Game, 'level' | 'known' | 'remaining' | 'board' | 'replay'>, random: Random) {
   const { level, remaining, board, known } = game
   const target = remaining[0]
   const { min, max, mistake } = rival(level)
+  if (game.replay) {
+    const record = game.replay[board.length - remaining.length]
+    return { at: record.ms ?? 0, id: record.taken ? target.id : 0 }
+  }
   const key = level === 100 ? prefix(remaining) : target.key
   const heard = known.has(target.id) ? target.timing.ends[key.length - 1] : target.timing.lower
   const delay = min + random() * (max - min)
@@ -98,11 +103,21 @@ function plan(game: Pick<Game, 'level' | 'known' | 'remaining' | 'board'>, rando
   return { at, id: miss ? similar[Math.floor(random() * similar.length)].id : target.id }
 }
 
-export function createGame(cards: Poem[], level: number, random: Random = Math.random): Game {
+export function createGame(
+  cards: Poem[],
+  level: number,
+  random: Random = Math.random,
+  replay?: Round[],
+): Game {
+  const byId = replay && Object.fromEntries(cards.map((p) => [p.id, p]))
   const setup = {
+    replay,
     level,
     board: shuffle(cards, random),
-    remaining: shuffle(cards, random),
+    remaining:
+      replay && byId
+        ? [...replay.map((r) => byId[r.id]), ...cards.filter((c) => !replay.some((r) => r.id === c.id))]
+        : shuffle(cards, random),
     known: new Set(
       shuffle(cards, random)
         .slice(0, rival(level).known)
@@ -147,12 +162,12 @@ function touch(game: Game, side: Side, id: number, ms: number): Game {
 export function decide(game: Game, ms: number, selected?: number) {
   if (ms < 0 || game.winner || game.taken) return game
   const { at, id } = game.move
-  let state = ms > at ? touch(game, 'cpu', id, at) : game
+  let state = id && ms > at ? touch(game, 'cpu', id, at) : game
   if (selected !== undefined && ms < timeoutAt(game)) {
     state = touch(state, 'player', selected, ms)
   }
   // タイマー通知の直後にも同じ音声時刻の入力が届く。時刻が進むまでは同着を優先する。
-  return selected !== undefined && ms === at ? touch(state, 'cpu', id, at) : state
+  return id && selected !== undefined && ms === at ? touch(state, 'cpu', id, at) : state
 }
 
 export function timeoutAt(game: Game): number {
@@ -178,12 +193,12 @@ export function advance(game: Game, random: Random = Math.random): Game {
   }
   if (decider && taken) return { ...game, winner: taken, decider: round }
   const history = decider ? rounds : [...rounds, round]
-  if (history.length === regulation && player !== cpu) {
+  if (history.length === regulation && (player !== cpu || game.replay)) {
     return {
       ...game,
       rounds: history,
       remaining: remaining.slice(1),
-      winner: player > cpu ? 'player' : 'cpu',
+      winner: player === cpu ? 'draw' : player > cpu ? 'player' : 'cpu',
     }
   }
   const next = {

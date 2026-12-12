@@ -69,8 +69,15 @@ export function Missions({
   )
 }
 
-type Props = { poems: Poem[]; color: Color; choose: (color: Color) => void; study: Study; history: Entry[] }
-export function Collection({ poems, color, choose, study, history }: Props) {
+type Props = {
+  openScroll?: () => void
+  poems: Poem[]
+  color: Color
+  choose: (color: Color) => void
+  study: Study
+  history: Entry[]
+}
+export function Collection({ openScroll, poems, color, choose, study, history }: Props) {
   const all = useMemo(() => book(poems, history), [poems, history])
   const learned = all.filter((mark) => mark.stars >= 2)
   const marks = all.filter((mark) => mark.card.color === color)
@@ -107,6 +114,12 @@ export function Collection({ poems, color, choose, study, history }: Props) {
           )
         })}
       </div>
+      {openScroll && (
+        <button type="button" className="secondary" onClick={openScroll}>
+          <BookOpen size={20} />
+          絵巻物をひらく
+        </button>
+      )}
       <details className={s.key}>
         <summary>
           <Star size={18} fill="#ecba51" />

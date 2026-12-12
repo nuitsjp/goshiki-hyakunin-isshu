@@ -7,7 +7,8 @@
   height: var(--head);
   padding: 0 clamp(32px, 5.5vw, 120px);
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  column-gap: 12px;
   align-items: center;
   border-bottom: 1px solid var(--line);
   background: #fffcf4;
@@ -24,6 +25,7 @@
   gap: 10px;
 }
 .tools {
+  white-space: nowrap;
   justify-self: end;
   gap: 10px;
 }
@@ -68,10 +70,11 @@
   background: var(--line);
 }
 .tabs {
-  gap: clamp(16px, 3vw, 58px);
+  gap: clamp(12px, 1.5vw, 32px);
   height: 100%;
 }
 .tabs button {
+  min-width: 44px;
   position: relative;
   font-size: 1.06rem;
   letter-spacing: 0.09em;
@@ -518,6 +521,7 @@
   }
   .header {
     grid-template-columns: 1fr auto;
+    column-gap: 2px;
     grid-template-rows: 58px 48px;
     padding: 0 5vw;
   }
@@ -665,6 +669,7 @@
   }
   .header {
     height: var(--head);
+    column-gap: 4px;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr;
     padding: 0 3vw;
@@ -678,7 +683,7 @@
   }
   .tools {
     grid-column: 3;
-    gap: 10px;
+    gap: 3px;
   }
   .help {
     min-width: 44px;
@@ -692,12 +697,13 @@
     gap: 2vw;
   }
   .tabs button {
-    font-size: 0.9rem;
-    padding: 0 4px;
+    font-size: 1rem;
+    flex: 0 0 auto;
+    padding: 0 3px;
     white-space: nowrap;
   }
   .tabs svg {
-    width: 16px;
+    display: none;
   }
   .hero {
     align-items: center;
@@ -811,7 +817,7 @@
     font-size: 0.92rem;
   }
 }
-@media (max-width: 365px), (min-width: 761px) and (max-width: 940px),
+@media (max-width: 381px), (min-width: 761px) and (max-width: 940px),
   (max-height: 550px) and (orientation: landscape) {
   .family span {
     display: none;
@@ -913,5 +919,40 @@
   .setup fieldset:first-of-type legend {
     position: absolute;
     clip-path: inset(50%);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1240px) {
+  .tabs {
+    gap: 6px;
+  }
+  .tabs button {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 1rem;
+  }
+  .header {
+    padding-inline: 2vw;
+  }
+}
+@media (min-width: 761px) and (max-width: 1020px), (max-height: 550px) and (orientation: landscape) {
+  .tabs svg {
+    display: none;
+  }
+  .tabs {
+    gap: 2px;
+  }
+}
+@media (max-width: 470px) {
+  .tabs svg {
+    display: none;
+  }
+  .tabs button {
+    font-size: 1rem;
+    white-space: nowrap;
+    letter-spacing: normal;
+  }
+  .tabs button:nth-child(3) {
+    flex: 1.2;
   }
 }

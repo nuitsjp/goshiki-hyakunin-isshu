@@ -2,7 +2,7 @@ import { type DBSchema, type IDBPDatabase, type IDBPTransaction, wrap } from 'id
 import type { Color } from './game'
 import type { Manual } from './Lobby'
 import { blockSize, pack, unpack } from './packed'
-import { battles, openDatabase, type Entry } from './records'
+import { openDatabase, type Entry } from './records'
 import {
   bytes,
   hex,
@@ -139,7 +139,7 @@ export function guestSummary() {
   return transaction('readonly', async (tx) => {
     const guest = tx.objectStore('results')
     const [entries, last] = await Promise.all([guest.getAll(), guest.openKeyCursor(null, 'prev')])
-    const games = battles(entries).length
+    const games = entries.filter((entry) => 'rounds' in entry).length
     return { games, answers: entries.length - games, through: last?.key ?? 0 }
   })
 }

@@ -39,14 +39,15 @@ export class Reader {
     this.current = undefined
   }
 
-  play() {
+  play(offset = 0) {
     this.stop()
     const source = this.context.createBufferSource()
     source.buffer = this.buffer
     source.connect(this.volume)
     this.current = source
-    this.start = this.context.currentTime
-    source.start(this.start)
+    const now = this.context.currentTime
+    this.start = now - offset / 1000
+    source.start(now, offset / 1000)
   }
 
   cue(type: 'fault' | 'player' | 'cpu') {

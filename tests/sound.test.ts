@@ -27,6 +27,15 @@ function create() {
 }
 afterEach(() => vi.unstubAllGlobals())
 
+it('途中から音声を再生したときにも歌の先頭からの時間を返す', async () => {
+  const { player, audio, source } = create()
+  await player.load(1)
+  player.play(750)
+  expect(source.start).toHaveBeenCalledWith(4, 0.75)
+  audio.currentTime += 1
+  expect(player.elapsed).toBe(1750)
+})
+
 it('必要な札だけを取得し、再生位置と字幕の時計を同じにする', async () => {
   const { player, audio, source, tone, gain } = create()
   await player.load(1, 100)

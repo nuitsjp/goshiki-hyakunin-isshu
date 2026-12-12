@@ -69,6 +69,20 @@ npm run dev
 
 違う札3枚の課題を達成するまでは、3枚の練習にその日すでに正解した札を入れません。
 
+## 「あそぶ」の七つの遊び
+
+| 遊び | 進め方 |
+| --- | --- |
+| 一音でも早く | 3首に挑戦。決まり字が聞こえたら音声を止めて札を選びます。続きから聞くこともできます。同じ札で前回自力で正解したときの音数と比べられます。 |
+| うたちゃんの先生 | 先生になって下の句を教えます。一度教えた札はうたちゃんにまかせて取ってもらえます。翌日以降、もう一度教えると復習の印が消えます。 |
+| 決まり字！いまだ！ | 3問。押したまま聞き、同じ音から始まる候補の中から正しい札に指を滑らせます。別々に押す操作にも対応。決まり字の前に取ると早すぎと判定し、正解時は決まり字からの秒数を表示します。 |
+| 前の自分と対戦 | 同じ色で昨日、1週間前、初めての日、自己ベストから対戦記録を選びます。17首の読み順と以前の自分が札を取った時刻を再現し、札の配置は毎回変えます。以前取れなかった札には手を出しません。17首で同点なら引き分けです。 |
+| かぞくで協力かるた | 1台で交代しながら、下の句を教える人と札を探す人に分かれます。17枚集めると、ヒントや取り直しなしで取れた枚数を記録します。ベストは遊んだプロフィールと色ごとに残ります。 |
+| 百首の絵巻物 | 図鑑の星に合わせ、絵が線画、色つき、動く風景に変わります。王冠で作者と歌のお話が開きます。絵巻から1首ずつ練習できます。 |
+| 日本全国の旅 | 吉野から始まり、歌にゆかりのある12か所を巡ります。その土地の札を先に取ると旅の印が残ります。直前の場所の印を集めるか、その札の星を2つ獲得すると次の場所に進めます。 |
+
+新しい遊びは通常対戦の勝敗や「おまかせ」のレベル調整に含めません。自分で答えた「一音でも早く」「うたちゃんの先生」「決まり字！いまだ！」「日本全国の旅」の回答は練習の記録、図鑑、今日のミッションに反映します。協力と過去の自分との対戦は専用の記録として保存します。
+
 ## 家族で成績を引き継ぐ
 
 ログインは任意です。ゲストの対戦・練習はブラウザーのIndexedDB、手動レベルはローカルストレージに残ります。ゲストの起動時には認証APIへの通信もありません。
@@ -139,6 +153,7 @@ playwright-cli -s=karuta run-code --filename=tests/layout.browser.js
 playwright-cli -s=karuta run-code --filename=tests/input.browser.js
 playwright-cli -s=karuta run-code --filename=tests/battle.browser.js
 playwright-cli -s=karuta run-code --filename=tests/growth.browser.js
+playwright-cli -s=karuta run-code --filename=tests/adventure.browser.js
 playwright-cli -s=karuta close
 ```
 
@@ -180,7 +195,7 @@ if ($LASTEXITCODE -eq 0) { npm run deploy }
 
 `npm run deploy` は、本番専用D1とシークレット名を確認し、マイグレーションを適用したうえで、ビルド済みの内容を本番に公開します。試遊用の公開には、ビルド後に `npx wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=preview` を使います。
 
-履歴の送信形式を単一の `block` から配列の `blocks` に変更したため、画面とAPIを同時に公開します。公開前から開いたままの画面で同期に失敗した場合は、ページを再読み込みすると未送信の履歴が新しい形式で再送されます。保存済みのD1とIndexedDBの形式に変更はありません。
+画面とAPIは同時に公開します。遊びの種類は回答のフラグの空きビットと試合の種別で区別します。既存の履歴とD1のテーブルを変更する必要はありません。公開前から開いたままの端末では、遊ぶ前にページを再読み込みしてください。
 
 GitHub Actions からの公開には、リポジトリの Actions secrets に `CLOUDFLARE_ACCOUNT_ID` と、対象アカウントのPagesとD1の編集権限を持つ `CLOUDFLARE_API_TOKEN` を登録します。`deploy.yml` は手動実行またはリリースタグのプッシュで、テストに成功した版を公開します。
 
@@ -188,5 +203,6 @@ GitHub Actions からの公開には、リポジトリの Actions secrets に `C
 
 - `src/data/hyakunin_isshu_with_ruby.csv` が色、並び順、取り札の原本です。読み欄に混入したルビと脱字は `src/catalog.ts` で表示時に補正しています。
 - `src/data/readings.json` は発音に合わせた仮名です。上の句の字幕と決まり字にも使用します。[全日本かるた協会の読手資料](https://www.karuta.or.jp/static/kitei/20200425-dokushu-text.pdf)を読みの照合に使用しました。
+- `src/data/scroll.json` にはCSVと同じ順で歌番号、作者、子ども向けに書いた短いお話、景色の題材を収録しています。`src/Scene.tsx` が題材と札の番号に応じてSVGで描きます。作者と歌番号の照合には[文化ネットの百人一首](https://www.bunkanet.jp/manabi/hyakunin-isshu-karuta/element/)、旅先の選定には[百人一首の地図](https://wich.co.jp/hyakunin/chizu/)を参照しました。
 - `public/voice/` は合成した100首のMP3、`src/data/timing.json` は各拍と下の句の時刻です。[音声の生成と検証](tools/voice/README.md)を参照してください。
 - アプリのコードは[MITライセンス](LICENSE)です。音声・フォント・アイコンの帰属表示は[クレジット](public/about.html)と[ライセンス一覧](public/licenses.txt)を参照してください。

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleHelp,
   Swords,
+  Dices,
   Trophy,
   Volume2,
   VolumeX,
@@ -21,7 +22,14 @@ import { book, daily, reviewIds } from './progress'
 import { Collection, Missions, useDaily } from './Collection'
 import s from './Lobby.module.css'
 
-export type Selection = { mode: 'battle' | 'practice'; color: Color; ids?: number[] }
+import type { Adventure } from './outings'
+const PlayMenu = lazy(() => import('./PlayMenu').then((m) => ({ default: m.PlayMenu })))
+export type Selection = {
+  mode: 'battle' | 'practice' | 'play'
+  color: Color
+  ids?: number[]
+  adventure?: Adventure
+}
 type Settings = { muted: boolean; toggle: () => void }
 export type Manual = Partial<Record<Color, number>>
 type Props = Settings & {
@@ -64,6 +72,7 @@ export function Modal({ title, children, close }: { title: string; children: Rea
 const tabs = [
   { id: 'battle', label: '対戦', icon: Swords },
   { id: 'practice', label: '練習', icon: BookOpen },
+  { id: 'play', label: 'あそぶ', icon: Dices },
   { id: 'book', label: '図鑑', icon: LibraryBig },
   { id: 'stats', label: '成績', icon: Trophy },
 ] as const
@@ -172,6 +181,7 @@ export function Lobby({
   player,
 }: Props) {
   const [page, setPage] = useState<(typeof tabs)[number]['id']>(initial.mode)
+  const [topic, setTopic] = useState<Adventure['kind'] | 'scroll' | undefined>(initial.adventure?.kind)
   const [color, setColor] = useState(initial.color)
   const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
   const [help, setHelp] = useState(false)
@@ -208,7 +218,10 @@ export function Lobby({
               type="button"
               key={id}
               aria-current={page === id ? 'page' : undefined}
-              onClick={() => setPage(id)}
+              onClick={() => {
+                setTopic(undefined)
+                setPage(id)
+              }}
             >
               <Icon size={20} />
               {label}
@@ -224,8 +237,30 @@ export function Lobby({
           <SoundButton muted={muted} toggle={toggle} />
         </div>
       </header>
-      {page === 'book' ? (
-        <Collection color={color} poems={poems} history={history} choose={choose} study={study} />
+      {page === 'play' ? (
+        <Suspense fallback={<p className="message">あそびを準備中…</p>}>
+          <PlayMenu
+            key={topic}
+            initial={topic}
+            color={color}
+            poems={poems}
+            history={history}
+            choose={choose}
+            start={start}
+          />
+        </Suspense>
+      ) : page === 'book' ? (
+        <Collection
+          openScroll={() => {
+            setTopic('scroll')
+            setPage('play')
+          }}
+          color={color}
+          poems={poems}
+          history={history}
+          choose={choose}
+          study={study}
+        />
       ) : page === 'stats' ? (
         <main className={s.stats}>
           <h1>{practiceStats ? '練習成績' : '対戦成績'}</h1>

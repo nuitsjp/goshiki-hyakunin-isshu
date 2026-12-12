@@ -37,6 +37,35 @@ beforeEach(async () => {
   await openPlayer(c)
 })
 
+it('新しい遊びをゲストから取り込み、空の端末でも種類と記録を復元する', async () => {
+  const game = {
+    color: '青',
+    level: 1,
+    player: 17,
+    cpu: 0,
+    won: true,
+    rounds: Array.from({ length: 17 }, (_, i) => ({ id: i + 1, ms: 900, taken: true, fault: false })),
+  }
+  const entries = [
+    ...(['teach', 'listen', 'flick', 'trip'] as const).map((play, i) => ({ ...answer(i + 1), play })),
+    { ...game, special: 'pair' as const, at: 5 },
+    { ...game, special: 'echo' as const, at: 6 },
+  ]
+  for (const entry of entries) await saveResult(entry)
+  const summary = await guestSummary()
+  expect(summary).toMatchObject({ games: 2, answers: 4 })
+  await importGuest(a, summary.through)
+  let saved: SyncReply = { blocks: [], levels: [], more: false }
+  await synchronize(a, async (req) => {
+    saved = reply(req)
+    return saved
+  })
+  await dropLocal(a.owner)
+  await openPlayer(a)
+  await synchronize(a, async () => saved)
+  expect((await readPlayer(a)).history).toStrictEqual(entries.reverse())
+})
+
 it('既存のプロフィールを再び開くときは未送信データを含む行を一度だけ読む', async () => {
   const get = vi.spyOn(IDBObjectStore.prototype, 'get')
   await openPlayer(a)

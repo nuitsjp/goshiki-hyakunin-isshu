@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
 import { Results } from './Study'
@@ -12,6 +12,7 @@ import { colors, type Color, type Poem } from './game'
 import { append, changeLevel, readPlayer } from './cloud'
 import { useFamily } from './useFamily'
 
+const ExtraPlay = lazy(() => import('./ExtraPlay').then((m) => ({ default: m.ExtraPlay })))
 type Screen =
   | 'home'
   | 'loading'
@@ -254,6 +255,19 @@ function Play({ poems, family }: { poems: Poem[]; family: ReturnType<typeof useF
       )
     }
     const props = { reader: screen.reader, muted, toggle, exit: home, cards }
+    if (selection.adventure)
+      return (
+        <Suspense fallback={<p className="message">あそびを準備中…</p>}>
+          <ExtraPlay
+            {...props}
+            adventure={selection.adventure}
+            history={history}
+            record={record}
+            level={screen.level}
+            complete={() => schedule(0)}
+          />
+        </Suspense>
+      )
     return selection.mode === 'battle' ? (
       <Arena {...props} level={screen.level} done={(match) => finish(match, screen.automatic)} />
     ) : (

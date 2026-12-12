@@ -25,7 +25,7 @@ export type Session = {
   cards: Poem[]
 }
 
-type Match = Session & { level: number; done: (result: Result) => void }
+type Match = Session & { replay?: Result['rounds']; level: number; done: (result: Result) => void }
 
 export function usePlayback(reader: Session['reader'], ready: boolean) {
   const [paused, setPaused] = useState(() => document.hidden)
@@ -164,8 +164,8 @@ function feedback(game: Game, finished: boolean) {
   return '読み上げ中'
 }
 
-export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match) {
-  const [game, setGame] = useState(() => createGame(cards, level))
+export function Arena({ cards, replay, level, reader, muted, toggle, done, exit }: Match) {
+  const [game, setGame] = useState(() => createGame(cards, level, Math.random, replay))
   const [seconds, setSeconds] = useState(60)
   const memoryLeft = useRef(60_000)
   const [peek, setPeek] = useState<Poem>()
@@ -287,8 +287,14 @@ export function Arena({ cards, level, reader, muted, toggle, done, exit }: Match
             <span>場 {game.pot}枚</span>
             <div>
               <span className={s.rivalName}>
-                <img src="/usagi.webp" alt="うたちゃん" width="26" height="26" />
-                Lv.{level}
+                {replay ? (
+                  '前の自分'
+                ) : (
+                  <>
+                    <img src="/usagi.webp" alt="うたちゃん" width="26" height="26" />
+                    Lv.{level}
+                  </>
+                )}
               </span>
               <b>{game.cpu}</b>
             </div>
@@ -353,6 +359,6 @@ function advanceLabel(game: Game) {
   const last =
     game.rounds.length === regulation
       ? game.taken
-      : game.rounds.length === regulation - 1 && game.player !== game.cpu
+      : game.rounds.length === regulation - 1 && (game.replay || game.player !== game.cpu)
   return last ? '結果を見る' : '次の歌へ'
 }

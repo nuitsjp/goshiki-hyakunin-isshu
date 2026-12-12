@@ -1,6 +1,7 @@
 import type { Round } from './game'
 
 export type Answer = {
+  play?: 'teach' | 'listen' | 'flick' | 'trip'
   color: string
   id: number
   correct: boolean
@@ -10,6 +11,7 @@ export type Answer = {
 }
 
 export type Result = {
+  special?: 'pair' | 'echo'
   at?: number
   automatic?: boolean
   decider?: Round
@@ -24,7 +26,7 @@ export type Result = {
 export type Entry = Result | Answer
 
 export function battles(entries: Entry[]) {
-  return entries.filter((entry) => 'rounds' in entry)
+  return entries.filter((entry): entry is Result => 'rounds' in entry && !entry.special)
 }
 
 // 履歴は新しい順。比較にはどちらも10問そろった区間だけを使う。
