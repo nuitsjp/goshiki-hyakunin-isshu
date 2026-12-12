@@ -33,7 +33,13 @@
       "vars": {
         "APP_ORIGIN": "https://goshiki-hyakunin-isshu.pages.dev"
       },
-      "d1_databases": []
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "karuta-records",
+          "database_id": "1c3a6861-8b53-4568-ac76-812fc9dac0c4"
+        }
+      ]
     }
   }
 }
