@@ -156,9 +156,9 @@ it('アカウント削除でプロフィール・ログイン状態を削除す�
 })
 
 const entry = { at: 1700000000123, color: '青', id: 4, correct: true, hint: false, ms: 1234 }
-const block = { key: 'a'.repeat(32), entries: [entry, entry] }
+const block = { key: 'a'.repeat(32), data: Buffer.from(pack([entry, entry])).toString('hex') }
 const level = { color: '青', level: 52, at: 123 }
-const first = { after: 0, block, levels: [level] }
+const first = { after: 0, blocks: [block], levels: [level] }
 async function playerFor(headers: Headers) {
   const player = await (await call('players', headers, 'POST', { name: 'ゆき', avatar: 2 })).json<{
     id: number
@@ -176,10 +176,10 @@ it('履歴はバイナリで追記し、同じ送信のやり直しで件数を�
   expect(one.levels).toEqual([level])
   expect(one.blocks).toHaveLength(1)
   expect(one.blocks[0].key).toBe(block.key)
-  expect(unpack(Buffer.from(one.blocks[0].data, 'hex'))).toEqual(block.entries)
+  expect(unpack(Buffer.from(one.blocks[0].data, 'hex'))).toEqual([entry, entry])
   const after = one.blocks[0].seq
   const newer = { ...level, at: 125, level: null }
-  const two = await send({ after, block: { ...block, key: 'b'.repeat(32) }, levels: [newer] })
+  const two = await send({ after, blocks: [{ ...block, key: 'b'.repeat(32) }], levels: [newer] })
   expect(two.blocks).toHaveLength(1)
   expect(two.blocks[0].seq).toBeGreaterThan(after)
   expect(two.levels).toEqual([newer])
@@ -203,7 +203,7 @@ it('別端末の履歴が64組を超えても、同時に送った記録を次�
     .bind(id, pack([entry]))
     .run()
   const send = (after: number) =>
-    call(`${player}/sync`, headers, 'POST', { after, block }).then((r) => r.json<SyncReply>())
+    call(`${player}/sync`, headers, 'POST', { after, blocks: [block] }).then((r) => r.json<SyncReply>())
   const a = await send(0)
   expect(a.more).toBe(true)
   expect(a.blocks).toHaveLength(64)
@@ -237,6 +237,16 @@ it('別の家族からの同期を拒否し、プロフィール削除時に履�
   }
 })
 
+it('複数組の同期で同じ送信を繰り返しても順番と内容を保つ', async () => {
+  const { headers } = await ctx.login()
+  const path = `${await playerFor(headers)}/sync`
+  const blocks = Array.from({ length: 16 }, (_, i) => ({ ...block, key: i.toString(16).padStart(32, '0') }))
+  for (let i = 0; i < 2; i++) {
+    const result = await (await call(path, headers, 'POST', { after: 0, blocks })).json<SyncReply>()
+    expect(result.blocks.map((row) => ({ key: row.key, data: row.data.toLowerCase() }))).toEqual(blocks)
+  }
+})
+
 it('不正な成績や設定、過大な本文を保存しない', async () => {
   const { headers } = await ctx.login()
   const path = `${await playerFor(headers)}/sync`
@@ -244,13 +254,17 @@ it('不正な成績や設定、過大な本文を保存しない', async () => {
     null,
     {},
     { after: -1 },
-    { after: 0, block: {} },
-    { after: 0, block: { ...block, entries: [{ ...entry, id: 99 }] } },
+    { after: 0, blocks: {} },
+    { after: 0, blocks: Array(17).fill(block) },
+    { after: 0, blocks: [block, null] },
+    { after: 0, blocks: [block, { ...block, key: 'bad' }] },
+    { after: 0, blocks: [block, { ...block, data: '4b010100ff010000' }] },
+    { after: 0, blocks: [{ ...block, data: 'f' }] },
     { after: 0, levels: 'x' },
     { after: 0, levels: [null] },
     { after: 0, levels: [{ ...level, level: 101 }] },
     { after: 0, levels: [{ ...level, color: '紫' }] },
-    { after: 0, block, large: 'x'.repeat(100000) },
+    { after: 0, blocks: [block], large: 'x'.repeat(100000) },
   ]) {
     expect((await call(path, headers, 'POST', body)).status).toBe(400)
   }

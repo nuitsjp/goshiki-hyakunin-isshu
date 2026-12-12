@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 import { mockReader, poems } from './fixture'
 import { loadResults, saveResult } from '../src/records'
-import { pack, unpack } from '../src/packed'
+import { unpack } from '../src/packed'
 import * as cloud from '../src/cloud'
+import * as remote from '../src/remote'
 import type { Player } from '../src/familyTypes'
 import type { SyncRequest, SyncReply } from '../src/syncTypes'
 
@@ -35,14 +36,14 @@ const requests = vi.fn(async (url: string, init: RequestInit) => {
     return Response.json(profile)
   }
   if (path.endsWith('/sync')) {
+    if (!players.some((player) => path === `players/${player.id}/sync`))
+      return new Response(null, { status: 404 })
     const state: SyncReply = rows.get(path) ?? { levels: [], blocks: [], more: false }
-    const { after, block, levels } = JSON.parse(String(init.body)) as SyncRequest
-    if (block && !state.blocks.some((b) => b.key === block.key))
-      state.blocks.push({
-        seq: state.blocks.length + 1,
-        key: block.key,
-        data: Buffer.from(pack(block.entries)).toString('hex'),
-      })
+    const { after, blocks, levels } = JSON.parse(String(init.body)) as SyncRequest
+    for (const block of blocks ?? []) {
+      if (!state.blocks.some((b) => b.key === block.key))
+        state.blocks.push({ seq: state.blocks.length + 1, ...block })
+    }
     if (levels?.length) state.levels = levels
     rows.set(path, state)
     return Response.json({ ...state, blocks: state.blocks.filter((b) => b.seq > after) })
@@ -125,6 +126,28 @@ it('端末の成績を読み込み中に対戦を始めても手動レベルを�
   expect(screen.getByText('Lv.37')).toBeTruthy()
 })
 
+it('起動時の同期に差分がなければ履歴を一度だけ読み、別端末で変更した時だけ再読込する', async () => {
+  const profile = { owner: 'user', player: hana.id }
+  const state: SyncReply = { levels: [{ color: '青', level: 7, at: 100 }], blocks: [], more: false }
+  rows.set('players/1/sync', state)
+  await cloud.openPlayer(profile)
+  await cloud.synchronize(profile, async () => state)
+  const read = vi.spyOn(cloud, 'readPlayer')
+  const sync = vi.spyOn(cloud, 'synchronize')
+  window.localStorage.setItem('karuta-player', String(hana.id))
+  render(<App poems={poems} />)
+  await screen.findByText('Lv.7')
+  await waitFor(() => expect(sync).toHaveBeenCalledOnce())
+  await act(async () => {
+    await sync.mock.results[0].value
+  })
+  expect(read).toHaveBeenCalledTimes(1)
+  state.levels = [{ color: '青', level: 14, at: 200 }]
+  await act(async () => window.dispatchEvent(new Event('online')))
+  await screen.findByText('Lv.14')
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
 it('家族の作成、手動レベルの保存、切り替え、再読み込み、ログアウトができる', async () => {
   const panel = await signedIn()
   fireEvent.click(panel.getByText('プロフィールを追加'))
@@ -181,6 +204,22 @@ it('選択した子にだけゲスト記録を移し、サーバーで受け取�
   expect(screen.queryByText('はな')).toBeNull()
   click('図鑑')
   expect(screen.queryByText('復習')).toBeNull()
+})
+
+it('取り込み確認の表示後に別タブで増えた記録は送信せずゲストに残す', async () => {
+  await saveResult(answer)
+  await signedIn()
+  await choose('はな')
+  await open()
+  await screen.findByText('この端末に0試合・1問の記録があります。')
+  click('はなへ取り込む')
+  const added = { ...answer, id: 5, at: 2000 }
+  await saveResult(added)
+  click('取り込む')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await loadResults()).toEqual([added])
+  const saved = rows.get('players/1/sync')?.blocks[0].data
+  expect(unpack(Buffer.from(saved ?? '', 'hex'))).toEqual([answer])
 })
 
 it('通信が切れても練習でき、復帰時に重複なく送信する', async () => {
@@ -246,6 +285,66 @@ it('別タブのログアウトに合わせて選択したプロフィールを�
   expect((await open()).getByText('Googleでログイン')).toBeTruthy()
 })
 
+it('ログアウト中に別タブから記録が増えたらログイン画面に戻り、未送信分は残す', async () => {
+  await signedIn()
+  await choose('はな')
+  await open()
+  await screen.findByText('同期済み')
+  const profile = { owner: 'user', player: hana.id }
+  vi.spyOn(remote, 'logout').mockImplementationOnce(async () => {
+    await cloud.append(profile, answer)
+  })
+  click('ログアウト')
+  await waitFor(() => expect(window.localStorage.getItem('karuta-player')).toBeNull())
+  expect(await screen.findByText(/未送信/)).toBeTruthy()
+  expect(screen.queryByText('はな')).toBeNull()
+  expect((await cloud.readPlayer(profile)).history).toEqual([answer])
+  expect((await open()).getByText('Googleでログイン')).toBeTruthy()
+})
+
+it('アカウント削除が確定したら処理中に増えた本人の記録も消し、ゲストは残す', async () => {
+  await saveResult(answer)
+  await signedIn()
+  await choose('はな')
+  await open()
+  await screen.findByText('同期済み')
+  const profile = { owner: 'user', player: hana.id }
+  vi.spyOn(remote, 'logout').mockImplementationOnce(async () => {
+    await cloud.append(profile, answer)
+  })
+  click('アカウントを削除')
+  await confirm('アカウントを削除')
+  await expect(cloud.readPlayer(profile)).rejects.toThrow()
+  expect(await loadResults()).toEqual([answer])
+})
+
+it('別タブのログアウト後に切り替えの応答が届いても家族を再表示しない', async () => {
+  await signedIn()
+  await choose('はな')
+  await open()
+  await screen.findByText('同期済み')
+  let resume!: () => void
+  const pause = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const switching = vi.spyOn(cloud, 'synchronize').mockImplementationOnce(async () => {
+    await pause
+    return false
+  })
+  click('そら')
+  await waitFor(() => expect(switching).toHaveBeenCalledOnce())
+  await cloud.dropLocal('user')
+  window.localStorage.removeItem('karuta-player')
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'karuta-player', newValue: null }))
+    resume()
+    await switching.mock.results[0].value
+  })
+  expect(window.localStorage.getItem('karuta-player')).toBeNull()
+  expect(screen.queryByText('そら')).toBeNull()
+  expect(screen.getByRole('button', { name: 'おうちの設定', description: /保護者のログイン/ })).toBeTruthy()
+})
+
 it('家族に同期できない場合はエラーを示し、別の子の記録にはしない', async () => {
   await signedIn()
   await waitFor(() => expect(screen.queryByText('同期中…')).toBeNull())
@@ -301,6 +400,23 @@ it('練習中にログインが失効しても回答を元の子に保存し、�
   cleanup()
   await signedIn()
   await waitFor(() => expect(rows.get('players/2/sync')?.blocks).toHaveLength(1))
+})
+
+it('起動時に削除済みの子が未同期でも選択中の子を保ち、そのまま同期を完了する', async () => {
+  const removed = { owner: 'user', player: hana.id }
+  const active = { owner: 'user', player: sora.id }
+  for (const profile of [removed, active]) {
+    await cloud.openPlayer(profile)
+    await cloud.append(profile, answer)
+  }
+  players = [sora]
+  window.localStorage.setItem('karuta-player', String(sora.id))
+  render(<App poems={poems} />)
+  await waitFor(async () => expect(await cloud.unsent(active.owner)).toEqual([]))
+  await expect(cloud.readPlayer(removed)).rejects.toThrow()
+  expect(rows.get('players/2/sync')?.blocks).toHaveLength(1)
+  expect(window.localStorage.getItem('karuta-player')).toBe(String(sora.id))
+  expect(screen.getByText('そら')).toBeTruthy()
 })
 
 it('別端末で削除したプロフィールは閉じ、別の子の同期とログアウトを続けられる', async () => {

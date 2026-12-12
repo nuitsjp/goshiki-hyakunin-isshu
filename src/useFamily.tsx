@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, lazy, Suspense } from 'react'
 import { CircleUserRound, CloudOff, RefreshCw } from 'lucide-react'
 import { avatars, type FamilyAction, type FamilyUser, type SyncStatus } from './familyTypes'
-import { type Profile, dropLocal, importGuest, openPlayer, synchronize, unsent } from './cloud'
+import { type Profile, dropLocal, guestSummary, importGuest, openPlayer, synchronize, unsent } from './cloud'
 import {
   createPlayer,
   deletePlayer,
@@ -12,11 +12,11 @@ import {
   logout,
   PlayerRemoved,
 } from './remote'
-import { battles, loadResults } from './records'
 import s from './Lobby.module.css'
 
 const Family = lazy(() => import('./Family').then((module) => ({ default: module.Family })))
 const selectedKey = 'karuta-player'
+const emptyGuest = { games: 0, answers: 0, through: 0 }
 function storedPlayer() {
   try {
     return localStorage.getItem(selectedKey)
@@ -33,15 +33,18 @@ export function useFamily() {
   )
   const [opened, setOpened] = useState(false)
   const [notice, setNotice] = useState('')
-  const [guest, setGuest] = useState({ games: 0, answers: 0 })
+  const [guest, setGuest] = useState(emptyGuest)
   const [status, setStatus] = useState<SyncStatus>('ready')
   const timer = useRef<number>(undefined)
   const active = user?.players.find((p) => p.id === profile?.player)
   const running = useRef(Promise.resolve())
   const writing = useRef(Promise.resolve())
   const playing = useRef(false)
+  // 通信中に別タブでログアウトした場合、古い応答で家族を開き直さない。
+  const session = useRef<{ profile?: Profile } | null>(null)
 
   function select(next: FamilyUser | null, selected?: Profile) {
+    session.current = next && { profile: selected }
     window.clearTimeout(timer.current)
     timer.current = undefined
     setUser(next)
@@ -51,10 +54,18 @@ export function useFamily() {
     else localStorage.removeItem(selectedKey)
   }
 
-  async function refresh(account: FamilyUser, selected?: Profile) {
+  function signedIn() {
+    if (!session.current) throw new LoginRequired('もう一度ログインしてください。')
+    return session.current
+  }
+
+  async function refresh(account: FamilyUser, selected?: Profile, returning = false) {
+    signedIn()
     window.clearTimeout(timer.current)
     timer.current = undefined
     setStatus('pending')
+    let latest = account
+    let removed: PlayerRemoved | undefined
     const run = running.current
       .catch(() => {})
       .then(async () => {
@@ -63,45 +74,57 @@ export function useFamily() {
         const pending = new Set(await unsent(owner))
         if (selected) pending.add(selected.player)
         for (const player of pending) {
-          await synchronize({ owner, player }, (body) => exchange(owner, player, body))
+          signedIn()
+          try {
+            const changed = await synchronize({ owner, player }, (body) => exchange(owner, player, body))
+            // 復帰時には別タブが既にIndexedDBへ反映した変更も読み直す。
+            if (changed || returning)
+              setProfile((current) => (current?.player === player ? { ...current } : current))
+          } catch (error) {
+            if (!(error instanceof PlayerRemoved)) throw error
+            const saved = await family()
+            if (saved?.id !== owner) throw new LoginRequired('もう一度ログインしてください。')
+            if (saved.players.some((p) => p.id === player)) throw error
+            // 別端末での削除を確認できた子だけを除き、他の子の送信は続ける。
+            await dropLocal(owner, player)
+            latest = saved
+            removed = error
+            if (signedIn().profile?.player === player) select(latest)
+            else setUser(latest)
+            setNotice(error.message)
+          }
         }
       })
     running.current = run
     try {
       await run
+      signedIn()
       if (running.current === run) {
-        // ホームでのみIndexedDBを読み直す。表示中の対戦・練習は継続する。
-        setProfile((current) => current && { ...current })
         if (timer.current === undefined) setStatus('ready')
-        setNotice('')
+        if (!removed) setNotice('')
       }
     } catch (error) {
-      if (running.current === run) {
+      if (running.current === run && session.current) {
         setStatus('offline')
-        if (error instanceof PlayerRemoved) {
-          const latest = await family()
-          if (latest?.id === account.id && !latest.players.some((p) => p.id === error.player)) {
-            await dropLocal(account.id, error.player)
-            select(latest, profile?.player === error.player ? undefined : profile)
-            setNotice(error.message)
-          }
-        } else if (error instanceof LoginRequired) {
+        if (error instanceof LoginRequired) {
           // 対戦・練習中はプレイヤーを固定し、未送信の記録は本人の再ログインを待つ。
-          select(null, playing.current ? profile : undefined)
+          select(null, playing.current ? session.current.profile : undefined)
           setNotice('記録を同期するには、同じアカウントでログインしてください。')
         }
       }
       throw error
     }
+    if (removed && selected && !latest.players.some((p) => p.id === selected.player)) throw removed
+    return latest
   }
 
-  function schedule(delay: number, save?: Promise<void>) {
+  function schedule(delay: number, save?: Promise<void>, returning = false) {
     if (!user) return
     if (save) writing.current = save
     setStatus('pending')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
-      void refresh(user, profile).catch(() => {})
+      void refresh(user, profile, returning).catch(() => {})
     }, delay)
   }
 
@@ -118,11 +141,9 @@ export function useFamily() {
 
   function show() {
     setOpened(true)
-    void loadResults()
-      .then((entries) => {
-        const games = battles(entries).length
-        setGuest({ games, answers: entries.length - games })
-      })
+    setGuest(emptyGuest)
+    void guestSummary()
+      .then(setGuest)
       .catch(() => setNotice('この端末の記録を読み込めませんでした。'))
     if (user && status === 'pending') schedule(0)
   }
@@ -160,11 +181,14 @@ export function useFamily() {
   useEffect(() => {
     const controller = new AbortController()
     void restore(controller.signal)
-    return () => controller.abort()
+    return () => {
+      session.current = null
+      controller.abort()
+    }
   }, [])
 
-  const refreshOnReturn = useEffectEvent(() => {
-    if (!document.hidden) schedule(0)
+  const refreshOnReturn = useEffectEvent((event: Event) => {
+    if (!document.hidden) schedule(0, undefined, event.type === 'visibilitychange')
   })
   const reset = useEffectEvent((event: StorageEvent) => {
     if (event.key === selectedKey && !event.newValue) select(null)
@@ -188,6 +212,7 @@ export function useFamily() {
     try {
       await manage(user, action)
     } catch (error) {
+      if (!session.current) return
       if (error instanceof LoginRequired) select(null)
       throw error
     }
@@ -196,8 +221,7 @@ export function useFamily() {
   async function manage(user: FamilyUser, action: FamilyAction) {
     const owner = user.id
     if (action.type === 'guest') {
-      if (profile) await refresh(user, profile)
-      select(user)
+      select(profile ? await refresh(user, profile) : user)
     } else if (action.type === 'refresh') {
       await refresh(user, profile)
     } else if (action.type === 'select' || action.type === 'add') {
@@ -205,33 +229,43 @@ export function useFamily() {
       let player: number
       if (action.type === 'add') {
         const added = await createPlayer(owner, action.name, action.avatar)
+        signedIn()
         next = { ...user, players: [...user.players, added] }
         setUser(next)
         player = added.id
       } else player = action.id
       const target = { owner, player }
       await openPlayer(target)
-      await refresh(next, target)
-      select(next, target)
+      select(await refresh(next, target), target)
     } else if (action.type === 'import' && profile && profile.player === action.id) {
-      await importGuest(profile)
+      await importGuest(profile, guest.through)
       await refresh(user, profile)
-      setGuest({ games: 0, answers: 0 })
+      setGuest(emptyGuest)
     } else if (action.type === 'delete' && profile && profile.player === action.id) {
-      await refresh(user, profile)
+      const latest = await refresh(user, profile)
       await deletePlayer(owner, action.id)
       await dropLocal(owner, action.id)
-      select({ ...user, players: user.players.filter((p) => p.id !== action.id) })
+      signedIn()
+      select({ ...latest, players: latest.players.filter((p) => p.id !== action.id) })
     } else if (action.type === 'signout' || action.type === 'deleteAccount') {
       await refresh(user, profile)
+      const deleting = action.type === 'deleteAccount'
       try {
-        await logout(owner, action.type === 'deleteAccount')
+        await logout(owner, deleting)
       } catch (error) {
         if (error instanceof LoginRequired) return login()
         throw error
       }
-      await dropLocal(owner)
       select(null)
+      try {
+        await dropLocal(owner, deleting ? 'account' : undefined)
+      } catch {
+        setNotice(
+          deleting
+            ? 'アカウントは削除されましたが、この端末の記録を消せませんでした。'
+            : 'この端末に記録が残っています。未送信の記録は同じアカウントで再ログインして同期してください。',
+        )
+      }
     }
   }
 

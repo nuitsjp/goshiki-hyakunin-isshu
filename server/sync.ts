@@ -1,6 +1,6 @@
 import { colors } from '../src/game'
-import { pack } from '../src/packed'
-import { bytes, type Setting, type SyncReply, type SyncRequest } from '../src/syncTypes'
+import { unpack } from '../src/packed'
+import { bytes, uploadLimit, type Setting, type SyncReply, type SyncRequest } from '../src/syncTypes'
 
 const pageSize = 64
 const owned = 'SELECT id FROM players WHERE id=?1 AND owner=?2'
@@ -8,17 +8,21 @@ const owned = 'SELECT id FROM players WHERE id=?1 AND owner=?2'
 // 同じトランザクションの中ですべての読み書きをログイン中の家族に限定する。
 export async function sync(db: D1Database, owner: string, player: number, body: SyncRequest | null) {
   if (!body || !Number.isSafeInteger(body.after) || body.after < 0) throw new RangeError()
-  const { block, levels = [] } = body
+  const { blocks = [], levels = [] } = body
+  if (!Array.isArray(blocks) || blocks.length > uploadLimit) throw new RangeError()
   if (!Array.isArray(levels) || levels.length > colors.length) throw new RangeError()
   const statements = [db.prepare(owned).bind(player, owner)]
-  if (block !== undefined) {
+  for (const block of blocks) {
     if (typeof block?.key !== 'string' || !/^[a-f0-9]{32}$/.test(block.key)) throw new RangeError()
+    const data = bytes(block.data)
+    // 全組を復号して検証してから、一括で確定する。
+    unpack(data)
     statements.push(
       db
         .prepare(
           'INSERT INTO history(player,nonce,data) SELECT id,?3,?4 FROM players WHERE id=?1 AND owner=?2 ON CONFLICT(player,nonce) DO NOTHING',
         )
-        .bind(player, owner, bytes(block.key), pack(block.entries)),
+        .bind(player, owner, bytes(block.key), data),
     )
   }
   for (const change of levels) {
