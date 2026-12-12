@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, ChevronDown, Circle, Crown, Flower, Star, BookOpen, CircleCheck, Swords } from 'lucide-react'
 import { colors, type Color, type Poem } from './game'
 import type { Entry } from './records'
-import { book, daily, reviewIds } from './progress'
+import { book, daily, jstDayStart, reviewIds } from './progress'
 import s from './Collection.module.css'
 
 type Study = (ids: number[]) => void
@@ -10,7 +10,7 @@ type Study = (ids: number[]) => void
 export function useDaily(cards: Poem[], history: Entry[]) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    const next = new Date(now).setHours(24, 0, 0, 0)
+    const next = jstDayStart(now) + 24 * 60 * 60 * 1000
     const refresh = () => setNow(Date.now())
     const timer = window.setTimeout(refresh, next - Date.now())
     document.addEventListener('visibilitychange', refresh)

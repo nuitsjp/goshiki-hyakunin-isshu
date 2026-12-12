@@ -15,6 +15,7 @@ function choices(target: Poem, cards: Poem[]) {
 type PracticeProps = Session & {
   ids?: number[]
   onAnswer: (answer: Answer) => void
+  onComplete?: () => void
   battle: () => void
   children?: ReactNode
 }
@@ -27,6 +28,7 @@ export function Practice({
   muted,
   exit,
   onAnswer,
+  onComplete,
   battle,
   children,
 }: PracticeProps) {
@@ -64,6 +66,7 @@ export function Practice({
           onAnswer={onAnswer}
           next={(correct) => {
             if (!correct) setMisses([...misses, target])
+            if (index + 1 === queue.length) onComplete?.()
             setIndex(index + 1)
           }}
         />

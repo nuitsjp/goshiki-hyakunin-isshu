@@ -1,6 +1,14 @@
 import type { Poem } from './game'
 import { battles, type Entry, type Result } from './records'
 
+const JST_OFFSET = 9 * 60 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
+
+export function jstDayStart(now: number) {
+  const jst = new Date(now + JST_OFFSET)
+  return Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()) - JST_OFFSET
+}
+
 function newMark(card: Poem) {
   return { card, stars: 0, crown: false, review: false, misses: 0, clean: 0, fast: 0, taken: 0 }
 }
@@ -91,12 +99,12 @@ export function highlights(cards: Poem[], match: Result, history: Entry[]) {
 
 // 前日までの履歴から目標を決め、当日中は何度遊んでも同じ課題を追いかける。
 export function daily(cards: Poem[], history: Entry[], now: number) {
-  const start = new Date(now).setHours(0, 0, 0, 0)
-  const tomorrow = new Date(now).setHours(24, 0, 0, 0)
+  const start = jstDayStart(now)
+  const tomorrow = start + DAY
   const local = history.filter((entry) => entry.color === cards[0].color)
   const prior = local.filter((entry) => (entry.at ?? 0) < start)
   const today = local.filter((entry) => entry.at && entry.at >= start && entry.at < tomorrow)
-  const offset = new Date(now).getDate() % cards.length
+  const offset = new Date(now + JST_OFFSET).getUTCDate() % cards.length
   const rotated = [...cards.slice(offset), ...cards.slice(0, offset)]
   const target = book(rotated, prior).sort(priority)[0].card
   const correct = new Set(today.flatMap((entry) => ('id' in entry && entry.correct ? [entry.id] : [])))

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
 import { Results } from './Study'
@@ -9,6 +9,8 @@ import { loadResults, saveResult, type Entry, type Result } from './records'
 import { recommend } from './recommend'
 import { book } from './progress'
 import { colors, type Color, type Poem } from './game'
+import { append, changeLevel, readPlayer } from './cloud'
+import { useFamily } from './useFamily'
 
 type Screen =
   | 'home'
@@ -35,9 +37,31 @@ function PracticeProgress({ cards, history }: { cards: Poem[]; history: Entry[] 
 }
 
 export function App({ poems }: { poems: Poem[] }) {
+  const family = useFamily()
+  if (family.checking)
+    return (
+      <main className="message" role="status">
+        ログインを確認しています…
+      </main>
+    )
+  return (
+    <>
+      {family.notice && (
+        <div className="warning" role="alert">
+          {family.notice}
+        </div>
+      )}
+      <Play key={family.profile?.player ?? 'guest'} poems={poems} family={family} />
+      {family.dialog}
+    </>
+  )
+}
+
+function Play({ poems, family }: { poems: Poem[]; family: ReturnType<typeof useFamily> }) {
+  const { profile, schedule } = family
   const [screen, setScreen] = useState<Screen>('home')
   const [selection, setSelection] = useState<Selection>({ mode: 'battle', color: '青' })
-  const restoring = useRef<Promise<Entry[]> | null>(null)
+  const restoring = useRef<Promise<{ history: Entry[]; manual?: Manual; version?: number }> | null>(null)
   const [history, setHistory] = useState<Entry[]>([])
   const [manual, setManual] = useState<Manual>({})
   const [muted, setMuted] = useState(false)
@@ -45,8 +69,33 @@ export function App({ poems }: { poems: Poem[] }) {
   const session = typeof screen === 'object' && 'reader' in screen ? screen : undefined
   const reader = session?.reader
   const cards = poems.filter((card) => card.color === selection.color)
+  const atHome = screen === 'home'
+  const edited = useRef(0)
 
-  useEffect(() => {
+  // ホームを操作できるようになる前に読み込みを開始し、最初の対戦まで結果を保持する。
+  useLayoutEffect(() => {
+    if (!profile || !atHome) return
+    let active = true
+    const before = edited.current
+    restoring.current = readPlayer(profile)
+      .then((saved) => {
+        if (active) {
+          setHistory(saved.history)
+          if (before === edited.current) setManual(saved.manual)
+        }
+        return { history: saved.history, manual: saved.manual, version: before }
+      })
+      .catch(() => {
+        setStorageProblem(true)
+        return { history: [] }
+      })
+    return () => {
+      active = false
+    }
+  }, [profile, atHome])
+
+  useLayoutEffect(() => {
+    if (profile) return
     try {
       const levels: Manual = {}
       for (const color of colors) {
@@ -57,15 +106,14 @@ export function App({ poems }: { poems: Poem[] }) {
     } catch {
       setStorageProblem(true)
     }
-    restoring.current = loadResults().catch(() => {
-      setStorageProblem(true)
-      return []
-    })
-    restoring.current.then((saved) => {
-      setHistory(saved)
-      restoring.current = null
-    })
-  }, [])
+    restoring.current = loadResults()
+      .then((history) => ({ history }))
+      .catch(() => {
+        setStorageProblem(true)
+        return { history: [] }
+      })
+    void restoring.current.then((saved) => setHistory(saved.history))
+  }, [profile])
 
   useEffect(
     () => () => {
@@ -76,6 +124,14 @@ export function App({ poems }: { poems: Poem[] }) {
 
   function setLevel(color: Color, level?: number) {
     setManual({ ...manual, [color]: level })
+    if (profile) {
+      edited.current++
+      schedule(
+        500,
+        changeLevel(profile, color, level).catch(() => setStorageProblem(true)),
+      )
+      return
+    }
     try {
       if (level === undefined) window.localStorage.removeItem(levelKey(color))
       else window.localStorage.setItem(levelKey(color), String(level))
@@ -85,8 +141,9 @@ export function App({ poems }: { poems: Poem[] }) {
   }
 
   async function start(request: Selection) {
-    const fixed = manual[request.color]
+    family.startGame()
     const saved = restoring.current
+    restoring.current = null
     setSelection(request)
     setScreen('loading')
     let voice: Reader | undefined
@@ -94,7 +151,12 @@ export function App({ poems }: { poems: Poem[] }) {
       voice = new Reader()
       voice.mute(muted)
       await voice.resume()
-      const current = saved ? await saved : history
+      const restored = saved ? await saved : undefined
+      const current = restored?.history ?? history
+      const levels = restored?.version === edited.current ? restored.manual : undefined
+      const fixed = (levels ?? manual)[request.color]
+      if (restored) setHistory(current)
+      if (levels) setManual(levels)
       const level =
         fixed ??
         recommend(
@@ -110,6 +172,11 @@ export function App({ poems }: { poems: Poem[] }) {
 
   function record(entry: Entry) {
     setHistory((current) => [entry, ...current])
+    if (profile) {
+      const saved = append(profile, entry).catch(() => setStorageProblem(true))
+      schedule('rounds' in entry ? 0 : 15000, saved)
+      return saved
+    }
     return saveResult(entry).catch(() => setStorageProblem(true))
   }
 
@@ -126,6 +193,7 @@ export function App({ poems }: { poems: Poem[] }) {
   }
 
   function home() {
+    family.endGame()
     setScreen('home')
   }
 
@@ -133,6 +201,8 @@ export function App({ poems }: { poems: Poem[] }) {
     if (screen === 'home') {
       return (
         <Lobby
+          account={family.button}
+          player={!!profile}
           initial={selection}
           start={start}
           history={history}
@@ -185,7 +255,13 @@ export function App({ poems }: { poems: Poem[] }) {
     return selection.mode === 'battle' ? (
       <Arena {...props} level={screen.level} done={(match) => finish(match, screen.automatic)} />
     ) : (
-      <Practice {...props} ids={selection.ids} onAnswer={record} battle={battle}>
+      <Practice
+        {...props}
+        ids={selection.ids}
+        onAnswer={record}
+        onComplete={() => schedule(0)}
+        battle={battle}
+      >
         <PracticeProgress cards={cards} history={history} />
       </Practice>
     )

@@ -25,6 +25,8 @@ export type Selection = { mode: 'battle' | 'practice'; color: Color; ids?: numbe
 type Settings = { muted: boolean; toggle: () => void }
 export type Manual = Partial<Record<Color, number>>
 type Props = Settings & {
+  account?: ReactNode
+  player?: boolean
   initial: Selection
   history: Entry[]
   poems: Poem[]
@@ -120,7 +122,18 @@ function Rival({ level, manual, change }: { level: number; manual: boolean; chan
   )
 }
 
-export function Lobby({ initial, history, poems, manual, setLevel, start, muted, toggle }: Props) {
+export function Lobby({
+  initial,
+  history,
+  poems,
+  manual,
+  setLevel,
+  start,
+  muted,
+  toggle,
+  account,
+  player,
+}: Props) {
   const [page, setPage] = useState<(typeof tabs)[number]['id']>(initial.mode)
   const [color, setColor] = useState(initial.color)
   const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
@@ -163,6 +176,7 @@ export function Lobby({ initial, history, poems, manual, setLevel, start, muted,
           ))}
         </nav>
         <div className={s.tools}>
+          {account}
           <button type="button" className={s.help} aria-label="遊び方" onClick={() => setHelp(true)}>
             <CircleHelp size={21} />
             <span>遊び方</span>
@@ -175,7 +189,10 @@ export function Lobby({ initial, history, poems, manual, setLevel, start, muted,
       ) : page === 'stats' ? (
         <main className={s.stats}>
           <h1>対戦成績</h1>
-          <p>勝てた相手の最高レベルを色ごとに記録します。成績はこのブラウザーに保存されます。</p>
+          <p>
+            勝てた相手の最高レベルを色ごとに記録します。
+            {player ? '成績は選んだプロフィールに同期します。' : '成績はこのブラウザーに保存されます。'}
+          </p>
           <div className={s.table}>
             {colors.map((name, i) => {
               const row = summarize(results, name)
@@ -287,7 +304,11 @@ export function Lobby({ initial, history, poems, manual, setLevel, start, muted,
           </p>
           <h3>百首図鑑とミッション</h3>
           <p>
-            覚えた札の星を集めましょう。今日のミッションは色ごとに3つ、毎日午前0時に新しくなります。「3枚だけ」で今日の課題や苦手な札を練習できます。
+            覚えた札の星を集めましょう。今日のミッションは色ごとに3つ、日本時間の午前0時に新しくなります。「3枚だけ」で今日の課題や苦手な札を練習できます。
+          </p>
+          <h3>記録を引き継ぐ</h3>
+          <p>
+            ゲストの記録はこの端末に残ります。画面上の「おうちの設定」から保護者がログインすると、ほかの端末でも続きから遊べます。ゲストの記録を移すには、自分のプロフィールを選び、もう一度設定を開いてください。
           </p>
           <a href="/about.html" target="_blank" rel="noreferrer">
             音声・素材とプライバシー

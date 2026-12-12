@@ -3,8 +3,11 @@ import { book, daily, highlights, reviewIds, stats } from '../src/progress'
 import type { Round } from '../src/game'
 import type { Answer, Result } from '../src/records'
 import { poems } from './fixture'
-const now = new Date(2026, 11, 12, 22).getTime()
-const yesterday = new Date(2026, 11, 11, 23, 59, 59).getTime()
+const JST = 9 * 60 * 60 * 1000
+const jst = (year: number, month: number, date: number, hour = 0, minute = 0, second = 0) =>
+  Date.UTC(year, month, date, hour, minute, second) - JST
+const now = jst(2026, 11, 12, 22)
+const yesterday = jst(2026, 11, 11, 23, 59, 59)
 const answer = (id: number, overrides: Partial<Answer> = {}): Answer => ({
   color: '青',
   id,
@@ -74,7 +77,7 @@ it('初めての色は、3枚の練習と1試合で全部できる。目標は�
   const after = daily(poems, history, now)
   expect(after.tasks.map((t) => t.label)).toEqual(first.tasks.map((t) => t.label))
   expect(after.tasks.map((t) => t.done)).toEqual([true, true, true])
-  const tomorrow = daily(poems, history, new Date(2026, 11, 13, 0).getTime())
+  const tomorrow = daily(poems, history, jst(2026, 11, 13))
   expect(tomorrow.tasks.map((t) => t.done)).toEqual([false, false, false])
   expect(daily(poems, [game(), answer(1), answer(1), answer(1)], now).tasks[2].done).toBe(false)
 })
@@ -95,4 +98,16 @@ it('全札を上の句で獲得した翌日も、1枚の取り逃しで達成不
   const prior = { ...game(...poems.slice(0, 17).map((p) => hit(p.id))), at: yesterday }
   const plan = daily(poems, [prior], now)
   expect(plan.tasks[2].label).toContain('12枚')
+})
+
+it('日本時間の午前0時で今日のミッションを切り替え、日付と達成状態を更新する', () => {
+  const before = jst(2026, 11, 12, 23, 59, 59)
+  const after = jst(2026, 11, 13)
+  const history = [{ ...game(), at: before }]
+  const beforePlan = daily(poems, history, before)
+  const afterPlan = daily(poems, history, after)
+
+  expect(beforePlan.tasks[0].done).toBe(true)
+  expect(afterPlan.tasks[0].done).toBe(false)
+  expect(afterPlan.tasks[1].label).not.toBe(beforePlan.tasks[1].label)
 })

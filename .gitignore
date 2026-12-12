@@ -161,6 +161,9 @@ nul
 # ブラウザー検証
 .playwright-cli/
 .wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 
 # 音声生成時のキャッシュ
 __pycache__/

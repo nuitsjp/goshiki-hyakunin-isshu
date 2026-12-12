@@ -21,6 +21,7 @@
   --gold: #ac823e;
   --line: #d9c9ae;
   --serif: "Shippori Mincho", "Yu Mincho", serif;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-family: "Zen Kaku Gothic New", "Yu Gothic", sans-serif;
   font-weight: 500;
   color: var(--ink);
@@ -159,7 +160,7 @@ dialog h3 {
   color: var(--accent);
   margin: 16px 0 4px;
 }
-dialog button + button:not(.icon) {
+dialog > button + button:not(.icon) {
   margin-top: 14px;
 }
 @media (prefers-reduced-motion: reduce) {

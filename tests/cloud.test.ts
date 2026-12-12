@@ -1,0 +1,237 @@
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { openDB } from 'idb'
+import { type Answer, loadResults, saveResult } from '../src/records'
+import {
+  append,
+  changeLevel,
+  dropLocal,
+  importGuest,
+  openPlayer,
+  readPlayer,
+  synchronize,
+  unsent,
+} from '../src/cloud'
+import { pack } from '../src/packed'
+import type { Block, SyncReply, SyncRequest } from '../src/syncTypes'
+
+const a = { owner: 'one', player: 1 }
+const b = { owner: 'one', player: 2 }
+const c = { owner: 'two', player: 3 }
+const answer = (at: number): Answer => ({ color: '青', id: 3, correct: true, hint: false, ms: 2020, at })
+function row({ key, entries }: Block, seq: number) {
+  return { key, seq, data: Buffer.from(pack(entries)).toString('hex') }
+}
+const reply = (params: SyncRequest): SyncReply => ({
+  blocks: params.block ? [row(params.block, params.after + 1)] : [],
+  levels: params.levels ?? [],
+  more: false,
+})
+
+beforeEach(async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  await openPlayer(a)
+  await openPlayer(b)
+  await openPlayer(c)
+})
+
+it('同期済みの端末キャッシュもD1と同じバイナリで保持する', async () => {
+  await append(a, answer(8))
+  await synchronize(a, async (req) => reply(req))
+  const db = await openDB('goshiki-hyakunin-isshu-records', 2)
+  const rows = await db.getAll('history')
+  db.close()
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ player: 1, seq: 1 })
+  expect(ArrayBuffer.isView(rows[0].data)).toBe(true)
+  expect([...rows[0].data]).toEqual([...pack([answer(8)])])
+  expect((await readPlayer(a)).history).toStrictEqual([answer(8)])
+})
+
+it('応答が壊れた場合や送信内容が一致しない場合はゲストと未送信データを残す', async () => {
+  await saveResult(answer(10))
+  await importGuest(a)
+  for (const data of ['01', Buffer.from(pack([answer(99)])).toString('hex')]) {
+    await expect(
+      synchronize(a, async (req) => ({
+        ...reply(req),
+        blocks: [{ seq: 1, key: req.block?.key ?? '', data }],
+      })),
+    ).rejects.toThrow()
+    expect(await loadResults()).toEqual([answer(10)])
+    expect(await unsent(a.owner)).toEqual([1])
+  }
+  await synchronize(a, async (req) => reply(req))
+  expect(await loadResults()).toEqual([])
+})
+
+it('続きがあるのに空のページが返る場合は送信を繰り返さない', async () => {
+  const send = vi
+    .fn(async () => ({ blocks: [], more: false, levels: [] }))
+    .mockResolvedValueOnce({ blocks: [], more: true, levels: [] })
+  await expect(synchronize(a, send)).rejects.toThrow()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('設定の保存確認が欠けた返信では再送を繰り返さず、変更を端末に残す', async () => {
+  await changeLevel(a, '緑', 22)
+  const send = vi
+    .fn(async (req: SyncRequest) => reply(req))
+    .mockResolvedValueOnce({ blocks: [], levels: [], more: false })
+  await expect(synchronize(a, send)).rejects.toThrow()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect((await readPlayer(a)).manual).toEqual({ 緑: 22 })
+  expect(await unsent(a.owner)).toEqual([a.player])
+})
+
+it('末尾が半端な16進データを拒否し、未受信のままにする', async () => {
+  const item = row({ key: 'a', entries: [answer(12)] }, 1)
+  const send = async () => ({ blocks: [{ ...item, data: item.data + '0' }], levels: [], more: false })
+  await expect(synchronize(a, send)).rejects.toThrow()
+  expect((await readPlayer(a)).history).toEqual([])
+})
+
+it('2つのタブが並行して同じ返信を受けても記録は増えない', async () => {
+  await append(a, answer(4))
+  await synchronize(a, async (req) => {
+    await synchronize(a, async (other) => reply(other))
+    return reply(req)
+  })
+  expect((await readPlayer(a)).history).toEqual([answer(4)])
+})
+
+it('ゲスト用の旧データベースはそのままアップグレードし、取り込みに同意するまでは送らない', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const legacy = await openDB('goshiki-hyakunin-isshu-records', 1, {
+    upgrade(db) {
+      db.createObjectStore('results', { autoIncrement: true })
+    },
+  })
+  await legacy.add('results', answer(7))
+  legacy.close()
+  await openPlayer(a)
+  const send = vi.fn(async (input: SyncRequest) => reply(input))
+  await synchronize(a, send)
+  expect(send.mock.calls[0][0].block).toBeUndefined()
+  expect((await readPlayer(a)).history).toEqual([])
+  expect(await loadResults()).toEqual([answer(7)])
+})
+
+it('オフライン中の練習をまとめ、再読み込みや端末内のユーザー切替で混ぜない', async () => {
+  for (let i = 1; i <= 51; i++) await append(a, answer(i))
+  await openPlayer(a)
+  expect((await readPlayer(a)).history[0]).toEqual(answer(51))
+  expect((await readPlayer(b)).history).toEqual([])
+  expect(await unsent(a.owner)).toEqual([a.player])
+  expect(await unsent(c.owner)).toEqual([])
+  const send = vi.fn(async (input: SyncRequest) => reply(input))
+  await synchronize(a, send)
+  expect(send.mock.calls.map(([message]) => message.block?.entries.length)).toEqual([50, 1])
+  expect(await unsent(a.owner)).toEqual([])
+  expect((await readPlayer(a)).history).toHaveLength(51)
+  await expect(readPlayer({ ...a, owner: 'two' })).rejects.toThrow()
+  await expect(openPlayer({ ...a, owner: 'two' })).rejects.toThrow()
+})
+
+it('送信中に追加した回答を守り、失われた応答は同じキー・内容で再送する', async () => {
+  await append(a, answer(1))
+  let first: SyncRequest | undefined
+  await expect(
+    synchronize(a, async (input) => {
+      first = input
+      await append(a, answer(2))
+      throw Error('中断')
+    }),
+  ).rejects.toThrow('中断')
+  const send = vi.fn(async (input: SyncRequest) => reply(input))
+  await synchronize(a, send)
+  expect(send.mock.calls[0][0]).toEqual(first)
+  expect(send.mock.calls[1][0].block?.entries).toEqual([answer(2)])
+  expect((await readPlayer(a)).history).toEqual([answer(2), answer(1)])
+})
+
+it('別端末からの履歴を続きから取得し、到着が前後しても遊んだ順に復元する', async () => {
+  await append(a, answer(10))
+  await synchronize(a, async (req) => reply(req))
+  const send = vi.fn(async (req: SyncRequest) => {
+    if (req.after === 1)
+      return { blocks: [row({ key: 'a', entries: [answer(30)] }, 12)], levels: [], more: true }
+    return { blocks: [row({ key: 'b', entries: [answer(9), answer(9)] }, 14)], levels: [], more: false }
+  })
+  await synchronize(a, send)
+  expect(send.mock.calls.map(([r]) => r.after)).toEqual([1, 12])
+  expect((await readPlayer(a)).history.map((e) => e.at)).toEqual([30, 10, 9, 9])
+  await synchronize(a, async (r) => {
+    expect(r.after).toBe(14)
+    return reply(r)
+  })
+})
+
+it('手動設定は色と子供ごとに分け、送信中の変更と「おまかせ」を保持する', async () => {
+  await changeLevel(a, '黄', 3)
+  await changeLevel(a, '黄', 4)
+  await changeLevel(b, '青', 8)
+  const send = vi.fn(async (req: SyncRequest) => {
+    if (req.levels?.[0]?.level === 4) await changeLevel(a, '黄', undefined)
+    return { ...reply(req), levels: [...(req.levels ?? []), { color: '青' as const, level: 7, at: 123 }] }
+  })
+  await synchronize(a, send)
+  expect(send.mock.calls.map(([r]) => r.levels?.[0].level)).toEqual([4, null])
+  expect((await readPlayer(a)).manual).toEqual({ 青: 7 })
+  expect((await readPlayer(b)).manual).toEqual({ 青: 8 })
+  expect(await unsent(a.owner)).toEqual([2])
+})
+
+it('ゲスト成績を一度だけ取り込み、通信中に別タブで増えた分はゲストに残す', async () => {
+  await saveResult(answer(1))
+  await saveResult(answer(2))
+  await importGuest(a)
+  await expect(
+    synchronize(a, async () => {
+      throw Error('未完了')
+    }),
+  ).rejects.toThrow()
+  expect(await loadResults()).toHaveLength(2)
+  await expect(importGuest(b)).rejects.toThrow()
+  await importGuest(a)
+  await saveResult(answer(3))
+  await synchronize(a, async (req) => reply(req))
+  expect(await loadResults()).toEqual([answer(3)])
+  expect((await readPlayer(a)).history).toEqual([answer(2), answer(1)])
+  await importGuest(b)
+  await synchronize(b, async (req) => reply(req))
+  expect((await readPlayer(b)).history).toEqual([answer(3)])
+  expect(await loadResults()).toEqual([])
+})
+
+it('取り込み時に複数回の送信が必要でも、未確認の部分は消さない', async () => {
+  for (let i = 0; i < 51; i++) await saveResult(answer(i))
+  await importGuest(a)
+  await expect(
+    synchronize(a, async (req) => {
+      if (req.after > 0) throw Error('未完了')
+      return reply(req)
+    }),
+  ).rejects.toThrow()
+  expect(await loadResults()).toEqual([answer(50)])
+  await synchronize(a, async (req) => reply(req))
+  expect(await loadResults()).toHaveLength(0)
+  expect((await readPlayer(a)).history).toHaveLength(51)
+})
+
+it('ログアウト時は未同期のまま消さず、同期済みの対象家族だけ消去する', async () => {
+  await append(a, answer(1))
+  await append(b, answer(2))
+  await append(c, answer(3))
+  await expect(dropLocal(a.owner)).rejects.toThrow()
+  await synchronize(a, async (req) => reply(req))
+  await dropLocal(a.owner, a.player)
+  await expect(readPlayer(a)).rejects.toThrow()
+  await synchronize(b, async (req) => reply(req))
+  await dropLocal(a.owner)
+  await expect(readPlayer(b)).rejects.toThrow()
+  await openPlayer(a)
+  expect((await readPlayer(a)).history).toEqual([])
+  expect((await readPlayer(c)).history).toEqual([answer(3)])
+})

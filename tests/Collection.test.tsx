@@ -77,7 +77,7 @@ it('その日のミッションに3枚練習から挑戦でき、達成時には
 it('開いたまま午前0時を迎えた場合も、翌朝タブに戻った場合も目標を更新する', () => {
   vi.useFakeTimers()
   try {
-    const start = new Date(2026, 11, 12, 23, 59, 59)
+    const start = new Date(Date.UTC(2026, 11, 12, 14, 59, 59))
     vi.setSystemTime(start)
     const { result, unmount } = renderHook(() =>
       useDaily(poems.slice(0, 20), [{ ...match, at: start.getTime() }]),

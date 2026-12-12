@@ -61,9 +61,26 @@ npm run dev
 
 ### 今日のミッション
 
-ホームや結果画面の「今日のミッション」を開くと、その色の課題が3つ表示されます。前日までの成績から復習優先の札と上の句で取る目標枚数を選びます。目標は直近3試合までの平均を四捨五入し、上限を12枚とします。まだ上の句で取るのが難しいときは、違う札3枚に練習で正解する課題になります。当日の課題は途中で変わらず、端末の午前0時に更新されます。
+ホームや結果画面の「今日のミッション」を開くと、その色の課題が3つ表示されます。前日までの成績から復習優先の札と上の句で取る目標枚数を選びます。目標は直近3試合までの平均を四捨五入し、上限を12枚とします。まだ上の句で取るのが難しいときは、違う札3枚に練習で正解する課題になります。どの端末でも日本時間の午前0時に更新されます。
 
-対戦と練習の結果はブラウザーのIndexedDB、色別の手動レベルはローカルストレージに保存します。ログインや端末間の同期はありません。以前のクラウド上のデータにはアクセスしません。
+## 家族で成績を引き継ぐ
+
+ログインは任意です。ゲストの対戦・練習はブラウザーのIndexedDB、手動レベルはローカルストレージに残ります。ゲストの起動時には認証APIへの通信もありません。
+
+1. ホーム上部の「おうちの設定」から保護者がGoogleでログインします。
+2. ニックネームとアイコンでプロフィールを作ります。1アカウントにつき6人まで、別の端末でも同じプロフィールを選べます。
+3. ゲストの成績を移す場合は、移行先の子を選び、もう一度「おうちの設定」を開いて取り込み先と件数を確認します。保存した分だけゲストから消えます。ゲストの手動レベルは移動しません。
+4. 共有端末では同期済みの表示を確認し、「保護者の管理」からログアウトします。「ゲストに切り替える」ではログイン状態を維持します。
+
+プロフィール間の切り替えにはパスワードを求めません。家族内の記録は同じ保護者アカウントで閲覧できます。プロフィール削除とアカウント削除には確認語の入力が必要です。アカウント削除時に再認証を求められた場合は、ログイン後にもう一度削除操作を行います。詳しくは[プライバシー案内](public/about.html)を参照してください。
+
+### 保存と同期の仕組み
+
+- Cloudflare Pages Functionsの `/api/*` がBetter Authのセッションを確認します。Googleへ求める権限は `openid email` です。ブラウザーへは家族の識別子とプロフィール一覧を返し、更新時はセッションの所有者と選択中の家族を照合します。
+- プロフィールごとの練習は回答ごとに、対戦は終了時に端末に保存します。練習の終了時、ホームに戻ったとき、または回答から15秒経ったときに同期します。対戦の勝敗判定や音声再生は通信を待ちません。
+- 送信前に最大50件を同じ送信番号で固定します。応答を受け取れなかった場合も同じ内容で再送し、D1の一意制約で二重登録を防ぎます。通信の復帰、画面への復帰、次のログイン、「再試行」で未送信分を送ります。ログインの期限が切れた場合は同じ保護者アカウントでログインしてください。
+- D1からはプロフィールごとに取得済みの番号より後の履歴を最大64組ずつ受け取ります。同期済みの端末キャッシュにも同じバイナリを保存します。日時の順に並べた履歴から図鑑、ミッション、次のおまかせレベルを再計算します。試合中に別端末で遊んだ分はホームで反映します。
+- 手動レベルは色ごとに新しい時刻を優先し、同じ時刻なら先に保存された値を採用します。「おまかせ」に戻した時刻も残します。
 
 ## 開発と検証
 
@@ -74,6 +91,34 @@ React、TypeScript、CSS Modules、Vite、Web Audio API を使用しています
 | `npm test` | Vitestでゲームの判定、画面、音声、データ、保存処理を検証します。 |
 | `npm run all` | 静的解析、テストとカバレッジ、難易度の模擬対戦、型検査、ビルドを順に実行します。 |
 | `npm run preview` | ビルド済みの `dist/` をローカルで配信します。 |
+| `npm run dev:pages` | ローカルD1にマイグレーションを適用し、ビルド済みの画面とAPIを起動します。 |
+| `npm run benchmark:storage` | 模擬成績を4方式でSQLiteに保存し、サイズと全件の復元を確認します。 |
+
+### ローカルでログインを使う
+
+`.dev.vars.example` を `.dev.vars` にコピーし、開発専用の `BETTER_AUTH_SECRET` に32バイト以上の乱数を設定します。本物のGoogleログインには[ウェブアプリケーション用のOAuthクライアント](https://better-auth.com/docs/authentication/google)を用意し、`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を設定します。秘密情報はGitに含めません。
+
+`npm run build`、`npm run dev:pages` を実行して `http://localhost:8788` を開きます。リダイレクトURIには `http://localhost:8788/api/auth/callback/google` を登録します。認証設定が欠けている場合もゲストで遊べます。
+
+### Googleに接続しない結合テスト
+
+`npm test` は一時的なローカルD1と、Google側の応答だけを模擬したOAuthの往復を含みます。実際のアカウントは不要です。
+
+ブラウザーで家族機能を確認する場合は、開発用の `BETTER_AUTH_SECRET` を設定してビルド後に、専用のローカルD1で以下を実行します。
+
+```powershell
+npx wrangler d1 migrations apply DB --local --persist-to=.playwright-cli/authdb
+npx wrangler pages dev dist --ip=127.0.0.1 --port=8788 --persist-to=.playwright-cli/authdb --binding=GOOGLE_CLIENT_ID=test-app --binding=GOOGLE_CLIENT_SECRET=test-only
+```
+
+別のターミナルからテスト専用の2家族を作って確認します。ローカルのテスト用CookieはGit対象外の `.playwright-cli/` にのみ出力します。
+
+```powershell
+node tests/prepare-family.mjs
+playwright-cli -s=family open http://localhost:8788/
+playwright-cli -s=family --raw run-code --filename=tests/family.browser.js
+playwright-cli -s=family close
+```
 
 ブラウザー検証にはPlaywright CLIを使用します。以下はプレビューがポート4173で起動している場合の例です。成績のないクリーンなセッションで、11種類の画面サイズ、タッチ・キーボード操作、17首の対戦と成績保存を確認します。
 
@@ -92,16 +137,33 @@ playwright-cli -s=karuta close
 
 [かるた日和](https://goshiki-hyakunin-isshu.pages.dev/) は、Cloudflare Pages のプロジェクト `goshiki-hyakunin-isshu` に `dist/` を直接アップロードして公開しています。保存先はサイトごとに分かれるため、Firebase の試遊版で記録した成績は新しい URL に引き継がれません。
 
-Node.js 24 と Pages の編集権限があるアカウントを使います。初回は `npm ci` の後に `npx wrangler login --scopes account:read user:read pages:write` で認証します。
+### 初回設定
+
+Node.js 24 と、対象のPagesとD1を編集できるアカウントを使います。`npm ci` の後、`npx wrangler login --scopes account:read user:read pages:write d1:write` で認証します。[Pagesの環境別設定](https://developers.cloudflare.com/pages/functions/wrangler-configuration/)は `wrangler.jsonc` で管理します。プレビューには検証専用の `karuta-records-staging` を使います。
+
+1. 本番DBが未作成の場合だけ `npx wrangler d1 create karuta-records --location=apac --env production --binding DB --update-config=true` を実行します。既存の場合は `env.production.d1_databases` に `binding` が `DB`、`database_name` が `karuta-records`、`database_id` がそのUUIDの設定を追加します。検証用のUUIDは指定できません。
+2. Google Cloudで承認済みリダイレクトURIに `https://goshiki-hyakunin-isshu.pages.dev/api/auth/callback/google` を登録します。試遊版の認証は環境を分け、`https://preview.goshiki-hyakunin-isshu.pages.dev/api/auth/callback/google` を使います。
+3. 本番用には開発・試遊用と別のシークレットを登録します。値をコマンド引数やファイルに書かず、入力を求められたときに渡します。
+
+```powershell
+npx wrangler pages secret put BETTER_AUTH_SECRET --project-name=goshiki-hyakunin-isshu --env production
+npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name=goshiki-hyakunin-isshu --env production
+npx wrangler pages secret put GOOGLE_CLIENT_SECRET --project-name=goshiki-hyakunin-isshu --env production
+npx wrangler types --include-runtime=false --strict-vars=false --env-interface=Env worker-configuration.d.ts
+```
+
+バインディングを変更したら生成した型と設定を一緒に管理します。試遊版を使う場合は `--env preview` で別のシークレットを登録し、`npx wrangler d1 migrations apply DB --remote --env preview` を実行します。
+
+### 公開
 
 ```powershell
 npm run all
 if ($LASTEXITCODE -eq 0) { npm run deploy }
 ```
 
-`npm run deploy` は現在の作業ブランチにかかわらず、ビルド済みの内容を本番に公開します。試遊用の公開には、ビルド後に `npx wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=preview` を使います。
+`npm run deploy` は、本番専用D1とシークレット名を確認し、マイグレーションを適用したうえで、ビルド済みの内容を本番に公開します。試遊用の公開には、ビルド後に `npx wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=preview` を使います。
 
-GitHub Actions からの公開には、リポジトリの Actions secrets に `CLOUDFLARE_ACCOUNT_ID` と、対象アカウントの Cloudflare Pages 編集権限を持つ `CLOUDFLARE_API_TOKEN` を登録します。移行後のワークフローでは `main` へのプッシュでリリースタグを作成し、テスト成功後に公開します。
+GitHub Actions からの公開には、リポジトリの Actions secrets に `CLOUDFLARE_ACCOUNT_ID` と、対象アカウントのPagesとD1の編集権限を持つ `CLOUDFLARE_API_TOKEN` を登録します。`deploy.yml` は手動実行またはリリースタグのプッシュで、テストに成功した版を公開します。
 
 ## データとクレジット
 

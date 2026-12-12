@@ -25,7 +25,35 @@
 }
 .tools {
   justify-self: end;
-  gap: 20px;
+  gap: 10px;
+}
+.family {
+  min-width: 44px;
+  gap: 6px;
+  border-radius: 22px;
+  color: #285f4b;
+  background: #e4efe4;
+  padding: 0 12px;
+  position: relative;
+}
+.family b {
+  font-family: var(--emoji);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.family span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 5em;
+}
+.family svg[aria-label] {
+  position: absolute;
+  background: #fffaf0;
+  border-radius: 50%;
+  right: 0;
+  bottom: 0;
+  color: var(--accent);
 }
 .help {
   padding-right: 18px;
@@ -686,6 +714,33 @@
   }
   .slider {
     margin-top: 1px;
+  }
+}
+@media (max-width: 1130px) and (min-width: 761px), (max-width: 480px),
+  (max-height: 550px) and (orientation: landscape) {
+  .tools {
+    gap: 3px;
+  }
+  .tools .help {
+    min-width: 44px;
+    padding: 0;
+  }
+  .help span,
+  .help::after {
+    display: none;
+  }
+  .family {
+    padding: 0 8px;
+  }
+  .family span {
+    max-width: 4em;
+    font-size: 0.92rem;
+  }
+}
+@media (max-width: 365px), (min-width: 761px) and (max-width: 940px),
+  (max-height: 550px) and (orientation: landscape) {
+  .family span {
+    display: none;
   }
 }
 @media (max-width: 370px) {

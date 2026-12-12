@@ -30,18 +30,21 @@ export function battles(entries: Entry[]) {
 const DATABASE_NAME = 'goshiki-hyakunin-isshu-records'
 const STORE_NAME = 'results'
 
-function openDatabase(): Promise<IDBDatabase> {
+export function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let request: IDBOpenDBRequest
     try {
-      request = indexedDB.open(DATABASE_NAME, 1)
+      request = indexedDB.open(DATABASE_NAME, 2)
     } catch (error) {
       reject(error)
       return
     }
 
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE_NAME, { autoIncrement: true })
+    request.onupgradeneeded = ({ oldVersion }) => {
+      const db = request.result
+      if (oldVersion === 0) db.createObjectStore(STORE_NAME, { autoIncrement: true })
+      db.createObjectStore('profiles', { keyPath: 'player' })
+      db.createObjectStore('history', { keyPath: ['player', 'seq'] })
     }
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {

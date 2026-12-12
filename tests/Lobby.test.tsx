@@ -71,6 +71,8 @@ it('遊び方、練習、ミッションと対戦を行き来する', () => {
   const { start } = setup()
   click('遊び方')
   expect(screen.getByRole('dialog').textContent).toContain('17首')
+  expect(screen.getByRole('dialog').textContent).toContain('日本時間の午前0時')
+  expect(screen.getByRole('dialog').textContent).toContain('おうちの設定')
   click('閉じる')
   expect(screen.queryByRole('dialog')).toBeNull()
   click('練習')

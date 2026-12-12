@@ -11,7 +11,7 @@
     "noUnusedParameters": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node", "@cloudflare/workers-types"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "functions", "server", "worker-configuration.d.ts"]
 }

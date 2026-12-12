@@ -8,9 +8,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 // jsdom にブラウザーのモーダル表示がないため、テスト中は開閉属性を再現する。
-HTMLDialogElement.prototype.showModal = function () {
-  this.open = true
-}
-HTMLDialogElement.prototype.close = function () {
-  this.open = false
+if (typeof HTMLDialogElement !== 'undefined') {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
 }
