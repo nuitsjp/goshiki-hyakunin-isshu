@@ -1,3 +1,4 @@
+import { voices, voiceUrl, type Voice } from './voices'
 import { useState, useTransition, type FormEvent } from 'react'
 import { Check, CloudOff, LoaderCircle, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { Modal } from './Lobby'
@@ -132,7 +133,7 @@ function ConfirmationPanel({
   )
 }
 
-export function Family({ user, active, status, guest, close, act }: FamilyProps) {
+export function Family({ user, active, status, guest, close, act, voice, changeVoice }: FamilyProps) {
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState(0)
   const [formError, setFormError] = useState('')
@@ -200,6 +201,20 @@ export function Family({ user, active, status, guest, close, act }: FamilyProps)
             {error}
           </p>
         )}
+        <section className={s.reader}>
+          <label htmlFor="reader">読み手</label>
+          <select id="reader" value={voice} onChange={(e) => changeVoice(e.target.value as Voice)}>
+            {Object.entries(voices).map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <p>この端末で使います。「村雨の」で試聴できます。</p>
+          <audio key={voice} aria-label="読み手の試聴" controls preload="none" src={voiceUrl(voice, 56)}>
+            <track kind="captions" src="/murasame.vtt" srcLang="ja" label="日本語" />
+          </audio>
+        </section>
         {user ? (
           <>
             {status === 'ready' && !active ? null : (

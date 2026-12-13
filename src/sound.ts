@@ -1,3 +1,5 @@
+import { voiceUrl, type Voice } from './voices'
+
 export class Reader {
   private context = new AudioContext()
   private volume = this.context.createGain()
@@ -7,12 +9,12 @@ export class Reader {
   private current?: AudioBufferSourceNode
   private start = 0
 
-  constructor() {
+  constructor(private readonly voice: Voice) {
     this.volume.connect(this.context.destination)
   }
 
   private async decode(id: number) {
-    const url = `/voice/${String(id).padStart(3, '0')}.mp3`
+    const url = voiceUrl(this.voice, id)
     const response = await fetch(url, { signal: this.controller.signal })
     if (!response.ok) throw new Error(url)
     const data = await response.arrayBuffer()

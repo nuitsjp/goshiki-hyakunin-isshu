@@ -1,3 +1,5 @@
+import type { Voice } from './voices'
+
 // 絵文字は端末の書体を使う。日本語のWebフォントに含めない。
 export const avatars = [
   { name: 'うさぎ', icon: '\u{1F430}' },
@@ -20,6 +22,8 @@ export type FamilyAction =
   | { type: 'select' | 'delete' | 'import'; id: number }
 
 export type FamilyProps = {
+  voice: Voice
+  changeVoice: (voice: Voice) => void
   user: FamilyUser | null
   active?: Player
   status: SyncStatus

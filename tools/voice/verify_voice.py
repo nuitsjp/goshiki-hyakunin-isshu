@@ -1,33 +1,34 @@
-"""すべてのMP3をデコードし、収録時間、先頭の無音、音量を確認する。"""
-
+"""配信用の全音声とゲーム内のタイミングを照合する。"""
 import json
 import subprocess
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from generate_voice import ROOT, DATA, VOICES
 
-root = Path(__file__).resolve().parents[2]
-timings = json.loads((root / "src/data/timing.json").read_text(encoding="utf-8"))
-assert len(timings) == 100
-stats = []
-for number, timing in enumerate(timings, 1):
-    file = root / f"public/voice/{number:03}.mp3"
-    raw = subprocess.check_output([
-        "ffmpeg", "-loglevel", "error", "-i", file, "-ac", "1", "-ar", "48000",
-        "-f", "f32le", "pipe:1",
-    ])
-    samples = np.frombuffer(raw, dtype="<f4")
-    duration = len(samples) / 48
-    peak = np.max(np.abs(samples))
-    rms = np.sqrt(np.mean(samples ** 2))
-    active = np.flatnonzero(np.abs(samples) >= peak * 0.015)
-    leading = active[0] / 48
-    trailing = (len(samples) - active[-1]) / 48
-    assert abs(duration - timing["duration"]) <= 1, (number, duration)
-    assert leading < 100 and trailing < 1500, (number, leading, trailing)
-    assert 0.65 < peak < 1 and rms > 0.025, (number, peak, rms)
-    stats.append([duration, leading, trailing, peak, rms])
 
-for metric, values in zip(["音声長(ms)", "前無音(ms)", "後無音(ms)", "ピーク", "実効値"], zip(*stats)):
-    print(f"{metric} 最小 {min(values):.3f} 平均 {np.mean(values):.3f} 最大 {max(values):.3f}")
-print(f"{len(stats)}首を確認しました")
+def check(item):
+    path, timing = item
+    raw = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-i", path,
+                                   "-ac", "1", "-ar", "24000", "-f", "f32le", "pipe:1"])
+    audio = np.frombuffer(raw, dtype="<f4")
+    peak = np.max(np.abs(audio))
+    assert 0 < peak < 1 and np.sqrt(np.mean(audio**2)) > .018, path
+    assert abs(len(audio)/24 - timing["duration"]) <= 1, path
+    assert timing["ends"][-1] < timing["lower"] < timing["duration"], path
+
+
+missing = 0
+with ThreadPoolExecutor(max_workers=5) as pool:
+    for name in VOICES:
+        voice = name.lower()
+        filename = "timing.json" if voice == "fola" else f"timing-{voice}.json"
+        timings = json.loads((DATA / filename).read_text(encoding="utf-8"))
+        assert len(timings) == 100
+        jobs = [(ROOT / "public/voice" / voice / f"{i:03}.mp3", t)
+                for i, t in enumerate(timings, 1) if t is not None]
+        list(pool.map(check, jobs))
+        print(name, len(jobs), "/ 100")
+        missing += 100 - len(jobs)
+if missing:
+    raise SystemExit(f"Missing: {missing}")

@@ -305,3 +305,37 @@ it('設定を保存できない場合も知らせて、この画面ではレベ�
   expect(screen.getByRole('alert').textContent).toContain('レベル設定')
   expect(screen.getByText('Lv.2')).toBeTruthy()
 })
+
+it('読み手はFolaで始まり、おうちの設定で選んだ声を次回も使える', async () => {
+  const first = render(<App poems={poems} />)
+  expect(screen.getByRole('button', { name: 'おうちの設定' }).textContent).toContain('設定')
+  click('おうちの設定')
+  const voices = await screen.findByRole('combobox', { name: '読み手' })
+  expect(voices).toHaveProperty('value', 'fola')
+  expect(Array.from(voices.children, (o) => o.getAttribute('value'))).toEqual(['fola', 'kira', 'ludo', 'nanami'])
+  fireEvent.change(voices, { target: { value: 'ludo' } })
+  expect(screen.getByLabelText('読み手の試聴').getAttribute('src')).toBe('/voice/ludo/056.mp3')
+  first.unmount()
+  render(<App poems={poems} />)
+  click('おうちの設定')
+  expect(await screen.findByRole('combobox', { name: '読み手' })).toHaveProperty('value', 'ludo')
+})
+
+
+it('無効な読み手はFolaで始まり、保存できなくても試聴できる', async () => {
+  localStorage.setItem('karuta-voice', 'constructor')
+  render(<App poems={poems} />)
+  click('おうちの設定')
+  const voices = await screen.findByRole('combobox', { name: '読み手' })
+  expect(voices).toHaveProperty('value', 'fola')
+  const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new Error('保存不可')
+  })
+  try {
+    fireEvent.change(voices, { target: { value: 'kira' } })
+    expect(screen.getByText(/読み手の設定を保存できません/)).toBeTruthy()
+    expect(screen.getByLabelText('読み手の試聴').getAttribute('src')).toBe('/voice/kira/056.mp3')
+  } finally {
+    blocked.mockRestore()
+  }
+})

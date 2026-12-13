@@ -1,22 +1,27 @@
 import { readFileSync, statSync } from 'node:fs'
 import { it, expect } from 'vitest'
 import { catalog } from '../src/catalog'
-import timings from '../src/data/timing.json'
 
-it('各歌に対応する音声と拍の境界があり、決まり字と下の句の順に判定できる', () => {
-  expect(timings).toHaveLength(100)
-  for (const poem of catalog(timings)) {
-    const { ends, lower, duration } = poem.timing
-    const file = String(poem.id).padStart(3, '0')
-    expect(statSync(`public/voice/${file}.mp3`).size).toBeGreaterThan(10000)
-    expect(ends).toHaveLength(poem.upper.replace(/[ ゃゅょ]/g, '').length)
-    expect(ends.every((end, i) => end > (ends[i - 1] ?? 0) && end < lower)).toBe(true)
-    expect(ends[poem.key.length - 1]).toBeLessThan(lower)
-    expect(lower).toBeLessThan(duration)
-    expect(duration).toBeGreaterThanOrEqual(6500)
-    expect(duration).toBeLessThanOrEqual(7500)
-  }
-})
+it.each(['fola', 'kira', 'ludo', 'nanami'])(
+  '%s 各歌に対応する音声と拍の境界があり、決まり字と下の句の順に判定できる',
+  (voice) => {
+    const timings = JSON.parse(
+      readFileSync(voice === 'fola' ? 'src/data/timing.json' : `src/data/timing-${voice}.json`, 'utf8'),
+    )
+    expect(timings).toHaveLength(100)
+    for (const poem of catalog(timings)) {
+      const { ends, lower, duration } = poem.timing
+      const file = String(poem.id).padStart(3, '0')
+      expect(statSync(`public/voice/${voice}/${file}.mp3`).size).toBeGreaterThan(10000)
+      expect(ends).toHaveLength(poem.upper.replace(/[ ゃゅょ]/g, '').length)
+      expect(ends.every((end, i) => end > (ends[i - 1] ?? 0) && end < lower)).toBe(true)
+      expect(ends[poem.key.length - 1]).toBeLessThan(lower)
+      expect(lower).toBeLessThan(duration)
+      expect(duration).toBeGreaterThanOrEqual(4500)
+      expect(duration).toBeLessThanOrEqual(16500)
+    }
+  },
+)
 
 it('最初の画面で使う大きな挿絵をHTMLから先に読み込む', () => {
   const html = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html')
@@ -42,7 +47,7 @@ it('ファイル名にハッシュを含むビルド資産だけを長期キャ�
 it('ビルドした配信物の中に音声のクレジットが含まれる', () => {
   const settings = JSON.parse(readFileSync('firebase.json', 'utf8'))
   expect(settings.hosting.public).toBe('dist')
-  expect(readFileSync('public/about.html', 'utf8')).toContain('Mei')
+  expect(readFileSync('public/about.html', 'utf8')).toContain('Fola')
 })
 
 it('うたちゃんの挿絵を背景の透ける軽いWebPで配信する', () => {

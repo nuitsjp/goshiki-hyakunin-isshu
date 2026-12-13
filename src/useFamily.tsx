@@ -1,5 +1,6 @@
+import { storedVoice, voiceKey, type Voice } from './voices'
 import { useEffect, useEffectEvent, useRef, useState, lazy, Suspense } from 'react'
-import { CircleUserRound, CloudOff, RefreshCw } from 'lucide-react'
+import { Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { avatars, type FamilyAction, type FamilyUser, type SyncStatus } from './familyTypes'
 import { type Profile, dropLocal, guestSummary, importGuest, openPlayer, synchronize, unsent } from './cloud'
 import {
@@ -26,6 +27,15 @@ function storedPlayer() {
 }
 
 export function useFamily() {
+  const [voice, setVoice] = useState(storedVoice)
+  function changeVoice(value: Voice) {
+    setVoice(value)
+    try {
+      localStorage.setItem(voiceKey, value)
+    } catch {
+      setNotice('このブラウザーでは読み手の設定を保存できません。')
+    }
+  }
   const [user, setUser] = useState<FamilyUser | null>(null)
   const [profile, setProfile] = useState<Profile>()
   const [checking, setChecking] = useState(
@@ -278,19 +288,19 @@ export function useFamily() {
       aria-label="おうちの設定"
       aria-haspopup="dialog"
       aria-description={`${accountName} ${syncInfo}`.trim()}
-      title={accountName}
+      title={`おうちの設定（${accountName}）`}
       onClick={show}
     >
-      {active ? <b aria-hidden="true">{avatars[active.avatar].icon}</b> : <CircleUserRound size={22} />}
-      <span>{active?.name ?? (user ? '家族' : 'ログイン')}</span>
+      {active ? <b aria-hidden="true">{avatars[active.avatar].icon}</b> : <Settings size={22} />}
+      <span>{active?.name ?? '設定'}</span>
       {status === 'offline' && <CloudOff aria-label="未同期" size={16} />}
       {status === 'pending' && <RefreshCw aria-label="同期中" size={14} />}
     </button>
   )
   const dialog = opened && (
     <Suspense fallback={<div className="warning">設定を開いています…</div>}>
-      <Family {...{ user, active, status, guest, act }} close={() => setOpened(false)} />
+      <Family {...{ user, active, status, guest, act, voice, changeVoice }} close={() => setOpened(false)} />
     </Suspense>
   )
-  return { profile, checking, button, dialog, schedule, notice, startGame, endGame }
+  return { voice, profile, checking, button, dialog, schedule, notice, startGame, endGame }
 }

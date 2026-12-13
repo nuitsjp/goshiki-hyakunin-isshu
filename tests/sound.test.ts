@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Reader } from '../src/sound'
 
-function create() {
+function create(voice: 'fola' | 'nanami' = 'fola') {
   const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() }
   const tone = { ...source, stop: vi.fn(), frequency: { value: 0 }, type: '' }
   const gain = { connect: vi.fn(), gain: { value: 1, exponentialRampToValueAtTime: vi.fn() } }
@@ -23,7 +23,7 @@ function create() {
     'fetch',
     vi.fn(async () => new Response(new ArrayBuffer(2))),
   )
-  return { player: new Reader(), audio, source, tone, gain }
+  return { player: new Reader(voice), audio, source, tone, gain }
 }
 afterEach(() => vi.unstubAllGlobals())
 
@@ -40,10 +40,10 @@ it('必要な札だけを取得し、再生位置と字幕の時計を同じに�
   const { player, audio, source, tone, gain } = create()
   await player.load(1, 100)
   expect(fetch).toHaveBeenCalledWith(
-    '/voice/001.mp3',
+    '/voice/fola/001.mp3',
     expect.objectContaining({ signal: expect.any(AbortSignal) }),
   )
-  expect(fetch).toHaveBeenCalledWith('/voice/100.mp3', expect.anything())
+  expect(fetch).toHaveBeenCalledWith('/voice/fola/100.mp3', expect.anything())
   player.mute(true)
   expect(gain.gain.value).toBe(0)
   player.mute(false)
@@ -84,10 +84,10 @@ it('先読みの失敗はその歌を使うときに伝える', async () => {
   expect(fetch).toHaveBeenCalledTimes(2)
   await player.load(3, 4)
   expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
-    '/voice/002.mp3',
-    '/voice/003.mp3',
-    '/voice/003.mp3',
-    '/voice/004.mp3',
+    '/voice/fola/002.mp3',
+    '/voice/fola/003.mp3',
+    '/voice/fola/003.mp3',
+    '/voice/fola/004.mp3',
   ])
 })
 
@@ -104,4 +104,13 @@ it('音声が取得できないときは読み込みを中止する', async () =
   const { player } = create()
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
   await expect(player.load(67)).rejects.toThrow('067.mp3')
+})
+
+it('設定した読み手で本札と次札の両方を読み込む', async () => {
+  const { player } = create('nanami')
+  await player.load(3, 8)
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    '/voice/nanami/003.mp3',
+    '/voice/nanami/008.mp3',
+  ])
 })

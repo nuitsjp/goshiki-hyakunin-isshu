@@ -1,9 +1,12 @@
-import { lazy, Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
 import { Results } from './Study'
 import { Practice } from './Practice'
 import { Missions, useDaily } from './Collection'
+import kira from './data/timing-kira.json'
+import ludo from './data/timing-ludo.json'
+import nanami from './data/timing-nanami.json'
 import { Reader } from './sound'
 import { loadResults, saveResult, type Entry, type Result } from './records'
 import { recommend } from './recommend'
@@ -58,8 +61,15 @@ export function App({ poems }: { poems: Poem[] }) {
   )
 }
 
-function Play({ poems, family }: { poems: Poem[]; family: ReturnType<typeof useFamily> }) {
-  const { profile, schedule } = family
+const timings = { kira, ludo, nanami }
+
+function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<typeof useFamily> }) {
+  const { profile, schedule, voice: speaker } = family
+  const poems = useMemo(
+    () =>
+      speaker === 'fola' ? originals : originals.map((p) => ({ ...p, timing: timings[speaker][p.id - 1] })),
+    [originals, speaker],
+  )
   const [screen, setScreen] = useState<Screen>('home')
   const [selection, setSelection] = useState<Selection>({ mode: 'battle', color: '青' })
   const restoring = useRef<Promise<{ history: Entry[]; manual?: Manual; version?: number }> | null>(null)
@@ -149,7 +159,7 @@ function Play({ poems, family }: { poems: Poem[]; family: ReturnType<typeof useF
     setScreen('loading')
     let voice: Reader | undefined
     try {
-      voice = new Reader()
+      voice = new Reader(speaker)
       voice.mute(muted)
       await voice.resume()
       const restored = saved ? await saved : undefined

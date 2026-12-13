@@ -204,5 +204,5 @@ GitHub Actions からの公開には、リポジトリの Actions secrets に `C
 - `src/data/hyakunin_isshu_with_ruby.csv` が色、並び順、取り札の原本です。読み欄に混入したルビと脱字は `src/catalog.ts` で表示時に補正しています。
 - `src/data/readings.json` は発音に合わせた仮名です。上の句の字幕と決まり字にも使用します。[全日本かるた協会の読手資料](https://www.karuta.or.jp/static/kitei/20200425-dokushu-text.pdf)を読みの照合に使用しました。
 - `src/data/scroll.json` にはCSVと同じ順で歌番号、作者、子ども向けに書いた短いお話、景色の題材を収録しています。`src/Scene.tsx` が題材と札の番号に応じてSVGで描きます。作者と歌番号の照合には[文化ネットの百人一首](https://www.bunkanet.jp/manabi/hyakunin-isshu-karuta/element/)、旅先の選定には[百人一首の地図](https://wich.co.jp/hyakunin/chizu/)を参照しました。
-- `public/voice/` は合成した100首のMP3、`src/data/timing.json` は各拍と下の句の時刻です。[音声の生成と検証](tools/voice/README.md)を参照してください。
+- 「おうちの設定」で読み手を試聴し、この端末の声を選べます。初期設定はFolaです。`public/voice/` の読み手別MP3に `src/data/timing*.json` の字幕と判定時刻が対応します。[音声の生成と検証](tools/voice/README.md)を参照してください。
 - アプリのコードは[MITライセンス](LICENSE)です。音声・フォント・アイコンの帰属表示は[クレジット](public/about.html)と[ライセンス一覧](public/licenses.txt)を参照してください。

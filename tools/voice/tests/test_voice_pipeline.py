@@ -1,24 +1,35 @@
-"""合成時の音素とアプリの拍の対応を検証する。"""
-
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from generate_voice import count_mora, mora_ends, to_katakana
+from generate_voice import main, measure
 
 
 class VoiceTest(unittest.TestCase):
-    def test_phrase(self):
-        self.assertEqual(to_katakana("あさぼらけ みるまでに"), "アサボラケ ミルマデニ")
-        self.assertEqual(count_mora("あさぼらけ ありあけのつきと みるまでに"), 18)
-        self.assertEqual(count_mora("きょう ねん"), 4)
+    def test_missing_recordings_keep_previous_timings(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            (data / "readings.json").write_text('[["a","b"]]')
+            timing = data / "timing.json"
+            timing.write_text("[]")
+            with patch("generate_voice.DATA", data), self.assertRaises(SystemExit):
+                main(data)
+            self.assertEqual(timing.read_text(), "[]")
 
-    def test_timestamps(self):
-        # 「きょ」「う」「ね」「ん」。音素の時刻は100ナノ秒単位。
-        phones = ["sil", "ky", "o", "u", "n", "e", "N", "sil"]
-        labels = [f"{i*1000000} {(i+1)*1000000} a^a-{p}+b=c" for i,p in enumerate(phones)]
-        self.assertEqual(mora_ends(labels, 80), [220, 320, 520, 620])
+    def test_timing(self):
+        # 10 msごとの発声と無音。句間の無音を拍の長さから除く。
+        samples = np.concatenate([np.r_[np.ones(n), np.zeros(gap)] for n, gap in
+                                  [(100, 20), (140, 20), (100, 60), (140, 20), (140, 30)]])
+        meta = measure(np.repeat(samples, 240), ["あいうえお かきくけこさし きょうはれた", "たちつてとなに はひふへほまみ"])
+        self.assertEqual(len(meta["ends"]), 17)
+        self.assertEqual(meta["ends"][4], 1000)
+        self.assertEqual(meta["lower"], 4400)
+        self.assertEqual(meta["duration"], 7700)
 
 
 if __name__ == "__main__":

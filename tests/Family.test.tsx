@@ -11,6 +11,8 @@ function setup(overrides: Partial<FamilyProps> = {}) {
   const act = vi.fn<(action: FamilyAction) => Promise<void>>().mockResolvedValue(undefined)
   const close = vi.fn()
   const props: FamilyProps = {
+    voice: 'fola',
+    changeVoice: vi.fn(),
     user: null,
     status: 'ready',
     guest: { games: 0, answers: 0 },
