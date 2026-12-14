@@ -2,7 +2,7 @@
 
 [![test](https://github.com/nuitsjp/goshiki-hyakunin-isshu/actions/workflows/test.yml/badge.svg)](https://github.com/nuitsjp/goshiki-hyakunin-isshu/actions/workflows/test.yml)
 
-公開URL: https://goshiki-hyakunin-isshu.web.app
+公開URL: https://goshiki-hyakunin-isshu.pages.dev/
 
 五色百人一首（青・ピンク・黄・緑・オレンジ）の決まり字を覚えるための学習Webアプリケーションです。
 
@@ -33,20 +33,11 @@ npm run test:coverage
 
 HTMLレポートは `coverage/index.html` に出力されます。
 
-## Firebase Hosting
+## 公開
 
-### よく使う Firebase CLI
+[かるた日和](https://goshiki-hyakunin-isshu.pages.dev/) として、Cloudflare Pages のプロジェクト `goshiki-hyakunin-isshu` で公開しています。
 
-```bash
-# ログイン
-firebase login
-
-# プロジェクトの紐づけ
-firebase use --add
-
-# Hosting のみデプロイ
-firebase deploy --only hosting
-```
+Cloudflare Pages 版のソースと公開手順は `feat/karuta-battle` ブランチにあり、`main` には未反映です。`main` の `deploy.yml` は、現在も旧版を Firebase Hosting（https://goshiki-hyakunin-isshu.web.app）に公開します。
 
 ## 技術スタック
 
@@ -54,7 +45,7 @@ firebase deploy --only hosting
 - **CSS Framework**: Bootstrap 5.3
 - **Fonts**: Google Fonts (Zen Old Mincho, Zen Kaku Gothic New)
 - **Data**: CSV file (converted from spreadsheet)
-- **Hosting**: Firebase Hosting
+- **Hosting**: Cloudflare Pages
 
 ## ライセンス
 
