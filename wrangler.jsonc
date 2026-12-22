@@ -25,7 +25,7 @@
         {
           "binding": "DB",
           "database_name": "karuta-records-staging",
-          "database_id": "4b7c27cc-c970-4cce-9a32-cb386e689b20"
+          "database_id": "edf3549f-e356-4d35-baec-60f5996ecb67"
         }
       ]
     },
@@ -37,7 +37,7 @@
         {
           "binding": "DB",
           "database_name": "karuta-records",
-          "database_id": "1c3a6861-8b53-4568-ac76-812fc9dac0c4"
+          "database_id": "b89aeded-bfdb-4616-b7ec-edba4de5b45f"
         }
       ]
     }
