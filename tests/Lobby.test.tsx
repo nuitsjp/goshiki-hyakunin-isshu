@@ -128,6 +128,16 @@ it('初めての色はLv.1、手動とおまかせを色別に切り替えて1�
   fireEvent.click(auto)
   expect(auto.getAttribute('aria-checked')).toBe('false')
 })
+it('共有からかるた日和のQRコードを表示して閉じられる', () => {
+  setup()
+  click('共有')
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByRole('img', { name: 'かるた日和のQRコード' }).getAttribute('src')).toBe('/share.png')
+  expect(dialog.getByRole('link').getAttribute('href')).toBe('https://goshiki-hyakunin-isshu.pages.dev/')
+  click('閉じる')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 it('遊び方、練習、ミッションと対戦を行き来する', () => {
   const { start } = setup()
   click('遊び方')

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
+  QrCode,
   Swords,
   Dices,
   Trophy,
@@ -185,6 +186,7 @@ export function Lobby({
   const [color, setColor] = useState(initial.color)
   const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
   const [help, setHelp] = useState(false)
+  const [share, setShare] = useState(false)
   const [practiceStats, setPracticeStats] = useState(false)
   const cards = useMemo(() => poems.filter((card) => card.color === color), [poems, color])
   const suggested = useMemo(() => recommend(cards, history), [cards, history])
@@ -230,6 +232,10 @@ export function Lobby({
         </nav>
         <div className={s.tools}>
           {account}
+          <button type="button" className={s.share} aria-label="共有" title="共有" onClick={() => setShare(true)}>
+            <QrCode size={22} />
+            <span>共有</span>
+          </button>
           <button type="button" className={s.help} aria-label="遊び方" onClick={() => setHelp(true)}>
             <CircleHelp size={21} />
             <span>遊び方</span>
@@ -378,6 +384,15 @@ export function Lobby({
             <Missions plan={plan} study={study} battle={() => start({ color, mode: 'battle' })} />
           </section>
         </main>
+      )}
+      {share && (
+        <Modal title="共有" close={() => setShare(false)}>
+          <div className={s.shareContent}>
+            <p>スマホのカメラで読み取って、かるた日和を開こう！</p>
+            <img src="/share.png" alt="かるた日和のQRコード" />
+            <a href="https://goshiki-hyakunin-isshu.pages.dev/">goshiki-hyakunin-isshu.pages.dev</a>
+          </div>
+        </Modal>
       )}
       {help && (
         <Modal title="遊び方" close={() => setHelp(false)}>

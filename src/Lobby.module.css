@@ -57,6 +57,37 @@
   bottom: 0;
   color: var(--accent);
 }
+.share {
+  min-width: 44px;
+}
+.shareContent {
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.shareContent img {
+  display: block;
+  width: min(100%, 259px, 52dvh);
+  margin: 16px auto 0;
+}
+.shareContent a {
+  min-height: 44px;
+}
+@media (max-width: 1240px) {
+  .share span {
+    display: none;
+  }
+}
+@media (max-width: 430px) {
+  .tools .family span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .header .brand img {
+    display: none;
+  }
+}
 .help {
   padding-right: 18px;
   position: relative;
