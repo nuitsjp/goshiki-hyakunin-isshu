@@ -2,25 +2,45 @@
   "name": "goshiki-hyakunin-isshu",
   "private": true,
   "version": "0.0.0",
+  "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "all": "npm run lint && npm test",
-    "lint": "npm run lint:js && npm run lint:css && npm run lint:html",
-    "lint:js": "eslint \"src/js/**/*.js\" \"tests/**/*.js\"",
-    "lint:css": "stylelint \"src/css/**/*.css\"",
-    "lint:html": "htmlhint \"src/**/*.html\""
-  },
-  "devDependencies": {
-    "@vitest/coverage-v8": "1.6.0",
-    "eslint": "8.57.0",
-    "htmlhint": "1.1.4",
-    "jsdom": "24.0.0",
-    "stylelint": "16.7.0",
-    "stylelint-config-standard": "36.0.0",
-    "vitest": "1.6.0"
+    "test:balance": "node --test tools/balance.test.mjs",
+    "test:storage": "node --test tools/storage.test.mjs tools/deploy.test.mjs",
+    "benchmark:storage": "node tools/storage.mjs",
+    "lint": "biome lint src tests server functions tools/storage.mjs tools/storage.test.mjs tools/check-deploy.mjs tools/deploy.test.mjs",
+    "build:functions": "wrangler pages functions build --outdir=.wrangler/functions --build-output-directory=dist --compatibility-flags=nodejs_compat --compatibility-date=2026-12-12 --minify",
+    "dev:pages": "wrangler d1 migrations apply DB --local && wrangler pages dev dist --ip=127.0.0.1 --port=8788",
+    "all": "npm run lint && npm run test:coverage && npm run test:balance && npm run test:storage && npm run build && npm run build:functions",
+    "predeploy": "node tools/check-deploy.mjs && wrangler d1 migrations apply DB --env production --remote",
+    "deploy": "wrangler pages deploy dist --project-name=goshiki-hyakunin-isshu --branch=main"
   },
   "dependencies": {
-    "firebase": "^12.7.0"
+    "@fontsource/shippori-mincho": "5.3.1",
+    "@fontsource/zen-kaku-gothic-new": "5.3.2",
+    "better-auth": "1.7.30",
+    "idb": "8.0.4",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.2.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
   }
 }

@@ -1,0 +1,185 @@
+@font-face {
+  font-family: "Shippori Mincho";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./fonts/shippori-mincho-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./fonts/zen-kaku-gothic-new-500.woff2") format("woff2");
+}
+
+:root {
+  --ink: #222b3d;
+  --muted: #625e55;
+  --paper: #fcf6e9;
+  --accent: #b93324;
+  --gold: #ac823e;
+  --line: #d9c9ae;
+  --serif: "Shippori Mincho", "Yu Mincho", serif;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-family: "Zen Kaku Gothic New", "Yu Gothic", sans-serif;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+  line-break: strict;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+fieldset {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+}
+body {
+  min-width: 320px;
+}
+button,
+a {
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button {
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  gap: 0.5em;
+  min-height: 44px;
+  background: none;
+  border: 0;
+}
+button:disabled {
+  cursor: default;
+}
+dialog a {
+  display: inline-block;
+  margin-top: 18px;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #1675b6;
+  outline-offset: 4px;
+}
+svg {
+  flex-shrink: 0;
+  stroke-width: 1.85;
+}
+.icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.primary,
+.secondary {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  border-radius: 10px;
+  font-size: 1.19rem;
+  padding: 10px 20px;
+  letter-spacing: 0.11em;
+  transition:
+    background-color var(--motion, 0.15s),
+    transform var(--motion, 0.15s);
+}
+.primary {
+  background: var(--accent);
+  color: #fffaf2;
+  box-shadow:
+    0 3px 0 #852518,
+    0 6px 12px #80251217;
+}
+.primary svg:last-child {
+  position: absolute;
+  right: 1.3em;
+}
+.secondary {
+  border: 1px solid #caba9e;
+  background: #fffaf2;
+  color: var(--ink);
+}
+.primary:active,
+.secondary:active {
+  transform: translateY(2px);
+}
+@media (hover: hover) {
+  .primary:hover {
+    background: #a12b1c;
+  }
+  .secondary:hover,
+  .icon:hover {
+    background: #ecdabe;
+  }
+}
+dialog {
+  width: min(456px, 92%);
+  max-height: 90dvh;
+  padding: 32px;
+  background: #fffaf0;
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 44px #20160330;
+  border-radius: 18px;
+  color: var(--ink);
+  line-height: 1.7;
+}
+dialog::backdrop {
+  background: rgb(25 27 35 / 55%);
+  backdrop-filter: blur(4px);
+}
+dialog .close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+dialog h2 {
+  font-size: 1.75rem;
+  margin-bottom: 20px;
+}
+dialog h3 {
+  font-size: 1.2rem;
+  color: var(--accent);
+  margin: 16px 0 4px;
+}
+dialog > button + button:not(.icon) {
+  margin-top: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0s;
+  }
+}
+.message {
+  width: min(85%, 400px);
+  margin: 25vh auto;
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  text-align: center;
+  font-size: 1.15rem;
+}
+.warning {
+  text-align: center;
+  background: #fde9ae;
+  color: #6b3812;
+  padding: 10px;
+}

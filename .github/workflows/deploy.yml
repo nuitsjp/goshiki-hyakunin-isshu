@@ -6,23 +6,26 @@ on:
     tags:
       - "v*.*.*"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     uses: ./.github/workflows/test.yml
   deploy:
     needs: test
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Inject version from tag
-        run: |
-          VERSION="${GITHUB_REF_NAME}"
-          sed -i "s/0\\.0\\.0/${VERSION}/g" src/index.html src/js/config.js
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: actions/setup-node@v4
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GOSHIKI_HYAKUNIN_ISSHU }}
-          projectId: goshiki-hyakunin-isshu
-          channelId: live
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Cloudflare Pages に公開
+        run: npm run deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

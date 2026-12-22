@@ -1,23 +1,18 @@
-import { afterEach, beforeEach, vi } from 'vitest';
-
-let errorSpy;
-let warnSpy;
-let logSpy;
-let infoSpy;
-let debugSpy;
+import { afterEach, beforeEach, vi } from 'vitest'
 
 beforeEach(() => {
-  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-  infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
-  debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
-});
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'info').mockImplementation(() => {})
+})
 
-afterEach(() => {
-  if (errorSpy) errorSpy.mockRestore();
-  if (warnSpy) warnSpy.mockRestore();
-  if (logSpy) logSpy.mockRestore();
-  if (infoSpy) infoSpy.mockRestore();
-  if (debugSpy) debugSpy.mockRestore();
-});
+afterEach(() => vi.restoreAllMocks())
+
+// jsdom にブラウザーのモーダル表示がないため、テスト中は開閉属性を再現する。
+if (typeof HTMLDialogElement !== 'undefined') {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+}

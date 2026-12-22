@@ -1,0 +1,45 @@
+.picture {
+  background: #f9ecd3;
+  overflow: hidden;
+  isolation: isolate;
+}
+.picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.picture[data-stars="0"] svg {
+  opacity: 0.24;
+  filter: grayscale(1);
+}
+.picture[data-stars="1"] svg :is(path, rect, circle, ellipse, use) {
+  fill: #fff8e9;
+  stroke: #675841;
+  stroke-width: 1.6px;
+}
+.picture[data-stars="1"] svg {
+  opacity: 0.84;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picture[data-stars="3"] .drift {
+    animation: fall linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+@keyframes fall {
+  0% {
+    transform: translate(22px, -90px) rotate(0deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-26px, 86px) rotate(215deg);
+    opacity: 0;
+  }
+}

@@ -1,0 +1,265 @@
+.wrap {
+  width: min(92%, 910px);
+  margin: auto;
+  padding: 26px 0 52px;
+  line-height: 1.6;
+}
+.wrap h1 {
+  font-size: clamp(1.45rem, 4.6vw, 2.1rem);
+  outline: none;
+  letter-spacing: 0.04em;
+}
+.wrap h2 {
+  font-size: 1.2rem;
+  margin-top: 14px;
+}
+.wrap :global(.primary) {
+  max-width: 340px;
+  margin: 20px auto;
+}
+.back {
+  color: #9b3328;
+}
+.colors {
+  border: 0;
+  padding: 0;
+  margin: 18px auto 22px;
+  display: flex;
+  gap: clamp(4px, 1.1vw, 12px);
+}
+.colors button {
+  border: 1px solid #c2ad8f;
+  background: #fffcf4;
+  border-radius: 8px;
+  flex: 1;
+  min-width: 44px;
+  gap: 6px;
+}
+.colors i {
+  width: 23px;
+  height: 29px;
+  border-radius: 3px;
+  background: url("/seasons.webp") 0 48% / 506% auto;
+}
+.colors button[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+  background: #f0e5ce;
+}
+.grid,
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.tile,
+.cards button,
+.place,
+.intro,
+.note,
+.detail {
+  background: #fffdf6;
+  border: 1px solid #d9c9ae;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 #7648160c;
+  overflow: hidden;
+}
+.tile {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  text-align: left;
+  padding: 18px 15px;
+  min-height: 110px;
+  line-height: 1.5;
+}
+.tile b,
+.cards b,
+.place b {
+  font: 700 1.2rem var(--serif);
+}
+.place > span {
+  padding: 0 14px;
+}
+.tile span span,
+.tile b,
+.tile strong {
+  display: block;
+}
+.tile span span {
+  font-weight: 500;
+  color: var(--muted);
+}
+.tile strong,
+.cards strong {
+  color: #28604e;
+  margin-top: 4px;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  background: #e4eee6;
+  color: #296149;
+}
+.tile:nth-child(3n + 2) .icon {
+  background: #f8e3dc;
+  color: #a6382a;
+}
+.tile:nth-child(3n) .icon {
+  background: #e4edf7;
+  color: #2b537d;
+}
+.cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.cards button,
+.place {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 0 10px;
+  gap: 5px;
+}
+.cards button b {
+  padding-top: 8px;
+}
+.note,
+.intro,
+.detail {
+  padding: clamp(14px, 3vw, 30px);
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.intro,
+.detail {
+  max-width: 640px;
+  text-align: center;
+  margin: 18px auto;
+}
+.intro p {
+  margin: 10px auto;
+}
+.detail > button {
+  margin-inline-start: 16px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.detail h2 {
+  margin: 5px 0 14px;
+  font-size: clamp(1rem, 3.1vw, 1.4rem);
+  line-height: 1.7;
+}
+.stars {
+  display: block;
+  color: #97621b;
+  letter-spacing: 3px;
+}
+.steps {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 6px;
+  margin-top: 16px;
+}
+.steps button {
+  letter-spacing: normal;
+  padding: 3px;
+}
+.steps button:disabled {
+  color: #918978;
+}
+.place {
+  position: relative;
+  justify-content: start;
+  text-align: left;
+}
+.place span:last-of-type {
+  font-weight: 500;
+}
+.place svg:not([role]),
+.place strong {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #fff9ed;
+  color: #a32f1d;
+  border: 2px solid currentColor;
+  padding: 4px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+}
+.place strong svg:not([role]) {
+  position: static;
+  padding: 0;
+  border: 0;
+}
+.tile:disabled,
+.place:disabled {
+  background: #f0ebdf;
+  color: #665d51;
+}
+.wrap button:enabled:hover {
+  border-color: var(--accent);
+  color: #a83220;
+}
+.wrap button:global(.primary):hover {
+  color: white;
+}
+@media (max-width: 760px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile {
+    gap: 8px;
+    padding: 12px;
+  }
+  .icon {
+    width: 40px;
+    height: 40px;
+  }
+  .colors i {
+    display: none;
+  }
+  .colors button {
+    flex: auto;
+    letter-spacing: normal;
+    padding-inline: 1px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 620px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .wrap {
+    padding-top: 14px;
+  }
+  .colors {
+    margin: 12px 0;
+  }
+  .tile {
+    min-height: 90px;
+  }
+  .tile b {
+    font-size: 1.12rem;
+  }
+  .tile span span {
+    line-height: 1.35;
+  }
+  .wrap h1 {
+    letter-spacing: 0;
+  }
+}

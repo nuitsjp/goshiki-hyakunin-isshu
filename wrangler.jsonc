@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "goshiki-hyakunin-isshu",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "APP_ORIGIN": "http://localhost:8788"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "karuta-records-local",
+      "database_id": "local"
+    }
+  ],
+  "env": {
+    "preview": {
+      "vars": {
+        "APP_ORIGIN": "https://preview.goshiki-hyakunin-isshu.pages.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "karuta-records-staging",
+          "database_id": "edf3549f-e356-4d35-baec-60f5996ecb67"
+        }
+      ]
+    },
+    "production": {
+      "vars": {
+        "APP_ORIGIN": "https://goshiki-hyakunin-isshu.pages.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "karuta-records",
+          "database_id": "b89aeded-bfdb-4616-b7ec-edba4de5b45f"
+        }
+      ]
+    }
+  }
+}

@@ -1,17 +1,15 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    environment: "jsdom",
-    include: ["tests/**/*.test.js"],
-    setupFiles: ["tests/setup-console.js"],
-    silent: true,
-    reporter: ["dot"],
+    environment: 'jsdom',
+    include: ['tests/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/setup-console.js'],
     coverage: {
-      provider: "v8",
-      reporter: ["text", "html"],
-      reportsDirectory: "coverage",
-      exclude: ["src/js/debug.js"]
-    }
-  }
-});
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}', 'server/**/*.ts'],
+      exclude: ['src/main.tsx'],
+      thresholds: { perFile: true, lines: 85, functions: 85, branches: 85, statements: 85 },
+    },
+  },
+})
