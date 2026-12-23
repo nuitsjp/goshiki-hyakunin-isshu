@@ -65,6 +65,7 @@ const timings = { kira, ludo, nanami }
 
 function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<typeof useFamily> }) {
   const { profile, schedule, voice: speaker } = family
+  const rankingId = profile ? `${profile.owner}:${profile.player}` : 'guest'
   const poems = useMemo(
     () =>
       speaker === 'fola' ? originals : originals.map((p) => ({ ...p, timing: timings[speaker][p.id - 1] })),
@@ -214,6 +215,7 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
     if (screen === 'home') {
       return (
         <Lobby
+          rankingId={rankingId}
           account={family.button}
           player={!!profile}
           initial={selection}
@@ -283,12 +285,14 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
     ) : (
       <Practice
         {...props}
+        rankingId={rankingId}
+        reverse={selection.reverse}
         ids={selection.ids}
         onAnswer={record}
         onComplete={() => schedule(0)}
         battle={battle}
       >
-        <PracticeProgress cards={cards} history={history} />
+        {!selection.reverse && <PracticeProgress cards={cards} history={history} />}
       </Practice>
     )
   }

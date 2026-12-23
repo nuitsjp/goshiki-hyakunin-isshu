@@ -10,6 +10,15 @@ async function _checkInput(page) {
       deviceScaleFactor: 2,
     })
   const button = (screen, name) => screen.getByRole('button', { name, exact: true })
+  async function takeFirst(screen, select) {
+    const cards = screen.locator('button[data-color]')
+    if ((await cards.count()) !== 20) throw Error('20枚並んでいません')
+    for (let i = 0; i < 20; i++) {
+      await select(cards.nth(i))
+      if ((await cards.count()) === 19) break
+    }
+    await screen.getByText('2 / 20 首目').waitFor({ timeout: 2000 })
+  }
   try {
     const mobile = await context.newPage()
     await mobile.goto(page.url())
@@ -36,9 +45,7 @@ async function _checkInput(page) {
     await tap('練習をはじめる')
     await tap('もう一度聞く')
     await tap('ヒント')
-    await mobile.locator('button[data-color]').first().tap()
-    await tap('次の歌へ')
-    await mobile.getByText('2 / 20 首目').waitFor({ timeout: 2000 })
+    await takeFirst(mobile, (card) => card.tap())
   } finally {
     await context.close()
   }
@@ -53,12 +60,14 @@ async function _checkInput(page) {
   if (!(await first.evaluate((el) => document.activeElement === el))) {
     throw new Error('Tabで1枚目の札に移動できません')
   }
-  await page.keyboard.press('Space')
-  await page.getByRole('status').waitFor({ timeout: 1800 })
-  await button(page, '次の歌へ').press('Enter')
-  await page.getByText('2 / 20 首目').waitFor({ timeout: 1800 })
+  await takeFirst(page, (card) => card.press('Space'))
   await first.press('Enter')
-  await page.getByRole('status').waitFor({ timeout: 1800 })
+  if (
+    (await page.locator('button[data-color]').count()) !== 18 &&
+    (await first.getAttribute('data-state')) !== 'wrong'
+  ) {
+    throw Error('Enterで札を選べません')
+  }
   await button(page, '練習をやめる').press('Enter')
   return 'タップ、Tab、スペース、Enterでの操作を確認済み'
 }

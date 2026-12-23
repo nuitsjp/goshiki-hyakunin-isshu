@@ -22,6 +22,7 @@ import { recommend } from './recommend'
 import { book, daily, reviewIds } from './progress'
 import { Collection, Missions, useDaily } from './Collection'
 import s from './Lobby.module.css'
+import { Ranking } from './Ranking'
 
 import type { Adventure } from './outings'
 const PlayMenu = lazy(() => import('./PlayMenu').then((m) => ({ default: m.PlayMenu })))
@@ -29,11 +30,13 @@ export type Selection = {
   mode: 'battle' | 'practice' | 'play'
   color: Color
   ids?: number[]
+  reverse?: boolean
   adventure?: Adventure
 }
 type Settings = { muted: boolean; toggle: () => void }
 export type Manual = Partial<Record<Color, number>>
 type Props = Settings & {
+  rankingId?: string
   account?: ReactNode
   player?: boolean
   initial: Selection
@@ -179,6 +182,7 @@ export function Lobby({
   muted,
   toggle,
   account,
+  rankingId,
   player,
 }: Props) {
   const [page, setPage] = useState<(typeof tabs)[number]['id']>(initial.mode)
@@ -187,6 +191,8 @@ export function Lobby({
   const [group, setGroup] = useState<'all' | 'quick' | 'weak'>('all')
   const [help, setHelp] = useState(false)
   const [share, setShare] = useState(false)
+  const [reverse, setReverse] = useState(initial.reverse ?? false)
+  const [ranking, setRanking] = useState(false)
   const [practiceStats, setPracticeStats] = useState(false)
   const cards = useMemo(() => poems.filter((card) => card.color === color), [poems, color])
   const suggested = useMemo(() => recommend(cards, history), [cards, history])
@@ -204,7 +210,7 @@ export function Lobby({
   }
   function begin() {
     if (battle) start({ color, mode: 'battle' })
-    else if (selectedGroup === 'all') start({ color, mode: 'practice' })
+    else if (selectedGroup === 'all') start({ color, mode: 'practice', reverse: reverse || undefined })
     else study(selectedGroup === 'weak' ? weak : plan.quick)
   }
   return (
@@ -232,7 +238,13 @@ export function Lobby({
         </nav>
         <div className={s.tools}>
           {account}
-          <button type="button" className={s.share} aria-label="共有" title="共有" onClick={() => setShare(true)}>
+          <button
+            type="button"
+            className={s.share}
+            aria-label="共有"
+            title="共有"
+            onClick={() => setShare(true)}
+          >
             <QrCode size={22} />
             <span>共有</span>
           </button>
@@ -377,6 +389,20 @@ export function Lobby({
                 </div>
               </fieldset>
             )}
+            {!battle && selectedGroup === 'all' && (
+              <div className={s.direction}>
+                <button type="button" aria-pressed={!reverse} onClick={() => setReverse(false)}>
+                  上の句から
+                </button>
+                <button type="button" aria-pressed={reverse} onClick={() => setReverse(true)}>
+                  下の句から
+                </button>
+                <button type="button" onClick={() => setRanking(true)}>
+                  <Trophy size={18} />
+                  ランキング
+                </button>
+              </div>
+            )}
             <button type="button" className="primary" onClick={begin}>
               {battle ? '対戦' : '練習'}をはじめる
               <ArrowRight />
@@ -384,6 +410,11 @@ export function Lobby({
             <Missions plan={plan} study={study} battle={() => start({ color, mode: 'battle' })} />
           </section>
         </main>
+      )}
+      {ranking && (
+        <Modal title="ランキング" close={() => setRanking(false)}>
+          <Ranking color={color} reverse={reverse} rankingId={rankingId} />
+        </Modal>
       )}
       {share && (
         <Modal title="共有" close={() => setShare(false)}>
@@ -413,6 +444,9 @@ export function Lobby({
             1首につき触れるのは1回。まちがえたら取った札を1枚場に出し、次に取った人が1枚もらえます。持ち札がなければ次の1回はお休みです。
           </p>
           <h3>練習する</h3>
+          <p>
+            全20枚では、上の句から下の句を、または下の句から上の句を探します。まちがえても正しい札を取るまで続けます。20枚を取るまでのタイムは、色と出題方向ごとにこの端末に残ります。
+          </p>
           <p>
             決まり字は、どの歌か分かる最初の数音です。練習では、決まり字をヒントにして下の句を覚えましょう。取り逃した札や練習でまちがえた札は「苦手な札」に並びます。対戦で取るか、練習でヒントなしで正解すると復習の印が消えます。
           </p>

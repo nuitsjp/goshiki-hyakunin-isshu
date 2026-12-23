@@ -27,7 +27,7 @@ export type Session = {
 
 type Match = Session & { replay?: Result['rounds']; level: number; done: (result: Result) => void }
 
-export function usePlayback(reader: Session['reader'], ready: boolean) {
+export function usePlayback(reader: Session['reader'], ready: boolean, offset = 0) {
   const [paused, setPaused] = useState(() => document.hidden)
   const started = useRef(false)
 
@@ -47,9 +47,10 @@ export function usePlayback(reader: Session['reader'], ready: boolean) {
   // 中断中に届いた歌だけ再開時に開始し、途中の歌は再生位置を保つ。
   useLayoutEffect(() => {
     if (!ready || paused || started.current) return
-    reader.play()
+    if (offset) reader.play(offset)
+    else reader.play()
     started.current = true
-  }, [reader, ready, paused])
+  }, [reader, ready, paused, offset])
   useLayoutEffect(() => {
     if (!ready) return
     return () => {
@@ -71,19 +72,23 @@ export function Fuda({
   status,
   disabled,
   reverse = false,
+  upper = false,
 }: {
   card: Poem
   select: (id: number) => void
   status?: string
   disabled: boolean
   reverse?: boolean
+  upper?: boolean
 }) {
-  const text = card.lower.replaceAll(' ', '')
+  const label = upper ? card.upper : card.lower
+  const text = label.replaceAll(' ', '')
   return (
     <button
       type="button"
       className={s.card}
-      aria-label={card.lower}
+      aria-label={label}
+      data-upper={upper || undefined}
       data-long={text.length > 15 || undefined}
       data-color={card.color}
       data-state={status}

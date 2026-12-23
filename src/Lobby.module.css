@@ -987,3 +987,37 @@
     flex: 1.2;
   }
 }
+
+.direction {
+  display: flex;
+  gap: 4px;
+}
+.setup .direction button {
+  flex: 1;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fffcf4;
+}
+.direction button[aria-pressed="true"] {
+  background: #285f4b;
+  color: white;
+}
+.direction button:last-child {
+  flex: 1.35;
+  color: #794516;
+  gap: 4px;
+}
+@media (max-width: 360px) {
+  .direction button svg {
+    display: none;
+  }
+}
+@media (max-height: 630px) and (orientation: portrait), (max-height: 420px) and (orientation: landscape) {
+  .setup:has(.direction) {
+    gap: 5px;
+  }
+  .setup:has(.direction) fieldset:last-of-type legend {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}

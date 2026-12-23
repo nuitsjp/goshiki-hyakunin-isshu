@@ -312,7 +312,12 @@ it('読み手はFolaで始まり、おうちの設定で選んだ声を次回も
   click('おうちの設定')
   const voices = await screen.findByRole('combobox', { name: '読み手' })
   expect(voices).toHaveProperty('value', 'fola')
-  expect(Array.from(voices.children, (o) => o.getAttribute('value'))).toEqual(['fola', 'kira', 'ludo', 'nanami'])
+  expect(Array.from(voices.children, (o) => o.getAttribute('value'))).toEqual([
+    'fola',
+    'kira',
+    'ludo',
+    'nanami',
+  ])
   fireEvent.change(voices, { target: { value: 'ludo' } })
   expect(screen.getByLabelText('読み手の試聴').getAttribute('src')).toBe('/voice/ludo/056.mp3')
   first.unmount()
@@ -320,7 +325,6 @@ it('読み手はFolaで始まり、おうちの設定で選んだ声を次回も
   click('おうちの設定')
   expect(await screen.findByRole('combobox', { name: '読み手' })).toHaveProperty('value', 'ludo')
 })
-
 
 it('無効な読み手はFolaで始まり、保存できなくても試聴できる', async () => {
   localStorage.setItem('karuta-voice', 'constructor')
@@ -338,4 +342,68 @@ it('無効な読み手はFolaで始まり、保存できなくても試聴でき
   } finally {
     blocked.mockRestore()
   }
+})
+
+it('20枚の位置を保ち、誤答しても取り直して全札の時間を記録する', async () => {
+  reader.elapsed = 1250
+  render(<App poems={poems} />)
+  click('練習')
+  click('練習をはじめる')
+  await screen.findByText('1 / 20 首目')
+  expect(screen.getAllByRole('button', { name: /のふだ/ })).toHaveLength(20)
+  click('いのふだ')
+  expect(screen.getByText('1 / 20 首目')).toBeTruthy()
+  expect(screen.getByText(/もう一度選ぼう/)).toBeTruthy()
+  for (const [i, p] of poems.entries()) {
+    await screen.findByText(`${i + 1} / 20 首目`)
+    expect(screen.getAllByRole('button', { name: /のふだ/ })).toHaveLength(20 - i)
+    click(p.lower)
+  }
+  expect(saveResult).toHaveBeenCalledTimes(20)
+  expect(screen.getByText('19 / 20')).toBeTruthy()
+  expect(screen.getByText('1位')).toBeTruthy()
+  click('ホームに戻る')
+  click('ランキング')
+  expect(screen.getByText('0:25.00')).toBeTruthy()
+  click('閉じる')
+  click('下の句から')
+  click('ランキング')
+  expect(screen.queryByText('1位')).toBeNull()
+})
+
+it('下の句から読み、上の句を取って聞き直し時間も計る', async () => {
+  reader.elapsed = 4000
+  render(<App poems={poems} />)
+  click('練習')
+  click('下の句から')
+  click('練習をはじめる')
+  await screen.findByText('あのふだ')
+  expect(reader.play).toHaveBeenCalledWith(3500)
+  expect(screen.getAllByRole('button', { name: /のうた/ })).toHaveLength(20)
+  click('もう一度聞く')
+  click('ヒント')
+  click('あのうた')
+  await screen.findByText('2 / 20 首目')
+  expect(screen.getByRole('timer').textContent).toBe('0:01.50')
+  click('練習をやめる')
+  click('ランキング')
+  expect(screen.queryByText('1位')).toBeNull()
+})
+
+it('下の句からの完走は専用ランキングに残し、通常練習の星を表示しない', async () => {
+  reader.elapsed = 5000
+  render(<App poems={poems} />)
+  click('練習')
+  click('下の句から')
+  click('練習をはじめる')
+  for (const p of poems) {
+    await screen.findByText(p.lower)
+    click(p.upper)
+  }
+  expect(screen.getByText('0:30.00')).toBeTruthy()
+  expect(saveResult).not.toHaveBeenCalled()
+  expect(screen.queryByText(/星がついた札/)).toBeNull()
+  click('もう一度練習')
+  await screen.findByText('1 / 20 首目')
+  expect(screen.getAllByRole('button', { name: /のうた/ })).toHaveLength(20)
 })

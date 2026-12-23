@@ -372,3 +372,164 @@
     gap: 10px;
   }
 }
+
+.round {
+  display: grid;
+  gap: 8px;
+  padding-block: 6px;
+}
+.prompt > div {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
+  min-height: 24px;
+}
+.prompt time {
+  font-weight: bold;
+  color: #285f4b;
+}
+.prompt h1 {
+  font-size: clamp(18px, 3.6vw, 30px);
+  color: var(--accent);
+  text-wrap: balance;
+  line-height: 1.35;
+}
+.prompt p[role="status"] {
+  text-wrap: balance;
+  min-height: 24px;
+}
+.field {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 1fr);
+  gap: clamp(4px, 1vw, 12px);
+  padding: clamp(5px, 1vw, 12px);
+  background: #d7d7af;
+  border: 3px solid #405746;
+  border-radius: 12px;
+  width: min(100%, max(460px, 89dvh));
+  height: clamp(490px, 100dvh - 268px, 860px);
+  margin: auto;
+}
+.field > span {
+  border-radius: 5px;
+  background: #40574612;
+  box-shadow: inset 0 1px 3px #40574624;
+}
+.field button[data-upper] {
+  --rows: 7;
+}
+.round .actions {
+  width: 100%;
+  gap: 4px;
+}
+.round .actions button {
+  min-height: 46px;
+  padding: 4px;
+  font-size: 1rem;
+  letter-spacing: 0;
+  gap: 3px;
+}
+.ranking {
+  width: 100%;
+  text-align: center;
+}
+.ranking > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.ranking > div:first-of-type {
+  color: #865115;
+}
+@media (max-width: 540px) {
+  .study:has(.round) {
+    width: 98%;
+    padding: 0;
+  }
+  .round {
+    gap: 5px;
+    padding-block: 4px;
+  }
+  .field {
+    height: clamp(416px, 100dvh - 223px, 600px);
+    gap: 4px;
+    padding: 4px;
+  }
+}
+@media (max-height: 800px) {
+  .field button[data-upper][data-color] > span > span {
+    letter-spacing: -0.16em;
+    inline-size: 5.9em;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .study:has(.round) {
+    width: 98%;
+    max-width: none;
+  }
+  .round {
+    grid-template-columns: minmax(155px, 1fr) 4fr;
+    grid-template-rows: 1fr auto;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+  }
+  .field {
+    grid-area: 1 / 2 / 3 / 3;
+    width: 100%;
+    height: max(330px, 100dvh - 55px);
+    padding: 4px;
+    gap: 4px;
+  }
+  .field button[data-color] {
+    --rows: 4;
+  }
+  .field button[data-upper] {
+    --rows: 5;
+  }
+  .field button[data-color] > span {
+    font-size: 16px;
+    padding: 0;
+  }
+  .round .field button[data-color] > span > span {
+    letter-spacing: -0.15em;
+    inline-size: calc(var(--rows) * 0.85em + 1px);
+  }
+  .prompt > div,
+  .round .actions {
+    flex-direction: column;
+    gap: 0;
+  }
+  .prompt h1 {
+    font-size: 20px;
+  }
+}
+@media (orientation: landscape) and (max-height: 384px) {
+  .study:has(.round) header {
+    position: absolute;
+    width: 155px;
+    grid-template-columns: 1fr 1fr;
+    height: 44px;
+  }
+  .study:has(.round) header strong {
+    display: none;
+  }
+  .round {
+    grid-template-columns: 155px 1fr;
+  }
+  .round .prompt {
+    padding-top: 44px;
+  }
+  .round .field {
+    height: 100dvh;
+    gap: 3px;
+    padding: 2px;
+  }
+  .round .field button[data-color] > span {
+    border-width: 2px;
+  }
+}
