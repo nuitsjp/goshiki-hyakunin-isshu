@@ -6,6 +6,7 @@ import art from '../src/data/scroll.json'
 import { catalog } from '../src/catalog'
 import timings from '../src/data/timing.json'
 import type { Entry, Result, Answer } from '../src/records'
+import { book } from '../src/progress'
 import { route } from '../src/outings'
 const poems = catalog(timings)
 const match: Result = {
@@ -23,9 +24,26 @@ afterEach(cleanup)
 const menu = (history: Entry[] = []) => {
   const start = vi.fn(),
     choose = vi.fn()
-  render(<PlayMenu color="青" poems={poems} history={history} choose={choose} start={start} />)
+  render(<PlayMenu color="青" marks={book(poems, history)} history={history} choose={choose} start={start} />)
   return { start, choose }
 }
+it('絵巻をめくっても旅の履歴を読み直さない', () => {
+  const visited = vi.fn(() => true)
+  menu([
+    {
+      ...answer,
+      play: 'trip',
+      get correct() {
+        return visited()
+      },
+    },
+  ])
+  visited.mockClear()
+  click('百首の絵巻物')
+  click('あさの絵巻')
+  click('次の歌')
+  expect(visited).not.toHaveBeenCalled()
+})
 it('七つの遊びから色を選択し、説明を確認してから開始できる', () => {
   const { start, choose } = menu()
   click('黄')

@@ -14,10 +14,10 @@ import {
   Check,
   Star,
 } from 'lucide-react'
-import { colors, type Color, type Poem } from './game'
-import type { Entry, Result } from './records'
+import { colors, type Color } from './game'
+import type { Entry } from './records'
 import type { Selection } from './Lobby'
-import { book, type Mark } from './progress'
+import { jstDayStart, type Mark } from './progress'
 import { rivals, route, teacher, visited, type Adventure } from './outings'
 import { Scene } from './Scene'
 import art from './data/scroll.json'
@@ -34,7 +34,7 @@ const activities = {
 } as const
 type Topic = keyof typeof activities
 type Props = {
-  poems: Poem[]
+  marks: Mark[]
   history: Entry[]
   color: Color
   choose: (c: Color) => void
@@ -59,24 +59,29 @@ function focusTitle(title: HTMLHeadingElement | null) {
   if (window.scrollY > 0) window.scrollTo(0, 0)
 }
 
-export function PlayMenu({ poems, history, color, choose, start, initial }: Props) {
+export function PlayMenu({ marks, history, color, choose, start, initial }: Props) {
   const [topic, setTopic] = useState<Topic | undefined>(initial)
   const [index, setIndex] = useState<number>()
 
-  const marks = useMemo(() => book(poems, history), [poems, history])
   const list = marks.filter((m) => m.card.color === color)
   const selected = index === undefined ? null : list[index]
-  const { learned, review } = teacher(history, Date.now())
-  const stamps = visited(history)
-  const games = history.filter((e): e is Result => 'rounds' in e && e.color === color && e.special === 'pair')
-  const best = games.reduce((best, m) => Math.max(best, m.player), 0)
+  const today = jstDayStart(Date.now())
+  const { learned, review } = useMemo(() => teacher(history, today), [history, today])
+  const stamps = useMemo(() => visited(history), [history])
+  const best = useMemo(() => {
+    let score: number | undefined
+    for (const game of history)
+      if ('rounds' in game && game.special === 'pair' && game.color === color)
+        score = Math.max(score ?? 0, game.player)
+    return score
+  }, [history, color])
   const go = (adventure: Adventure, c = color) => start({ mode: 'play', color: c, adventure })
-  const hasGame = history.some((e) => 'rounds' in e && !e.special && e.color === color && e.at !== undefined)
+  const opponents = topic === 'echo' ? rivals(history, color, today) : []
   const stats = {
     teach: `${learned.size} / 100枚`,
     scroll: `${marks.filter((m) => m.stars > 0).length} / 100首`,
     trip: `${stamps.size} / ${route.length}か所`,
-    pair: games.length ? `家族のベスト ${best}枚` : '',
+    pair: best !== undefined ? `家族のベスト ${best}枚` : '',
   }
   return (
     <main className={s.wrap}>
@@ -145,7 +150,7 @@ export function PlayMenu({ poems, history, color, choose, start, initial }: Prop
         <>
           <p>同じ順に読み上げるよ。前の自分が取れなかった札はチャンス！ 17首で同点なら引き分けだよ。</p>
           <div className={s.grid}>
-            {rivals(history, color, Date.now()).map(({ label, game }) => (
+            {opponents.map(({ label, game }) => (
               <button
                 key={label}
                 type="button"
@@ -164,7 +169,7 @@ export function PlayMenu({ poems, history, color, choose, start, initial }: Prop
               </button>
             ))}
           </div>
-          {!hasGame && (
+          {!opponents.some((opponent) => opponent.game) && (
             <button className="primary" type="button" onClick={() => start({ mode: 'battle', color })}>
               まずは対戦する
             </button>
@@ -191,7 +196,7 @@ export function PlayMenu({ poems, history, color, choose, start, initial }: Prop
                 ひとりは歌を聞いて、下の句のはじめを声で教えよう。もうひとりは札を開いて探してね。交代しながら17枚集めよう！
               </p>
               <p>ヒントなしで一度で取れた枚数がふたりの記録だよ。</p>
-              {games.length > 0 && <b>{stats.pair} / 17枚</b>}
+              {best !== undefined && <b>{stats.pair} / 17枚</b>}
             </>
           )}
           <button type="button" className="primary" onClick={() => go({ kind: topic })}>

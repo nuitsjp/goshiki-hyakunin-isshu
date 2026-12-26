@@ -5,8 +5,10 @@ import { loadResults, saveResult } from '../src/records'
 import { App } from '../src/App'
 
 const reader = mockReader()
+const prepared = vi.fn()
 vi.mock('../src/sound', () => {
-  function FakeReader() {
+  function FakeReader(_voice: string, first?: number) {
+    prepared(first)
     return reader
   }
   return { Reader: FakeReader }
@@ -78,6 +80,84 @@ it('2首目の通信が失敗しても試合を保ったまま同じ歌を再取
   expect(reader.close).not.toHaveBeenCalled()
 })
 
+it('開始ボタンを無効にした次の描画機会に配札する', async () => {
+  await act(async () => {
+    render(<App poems={poems} />)
+  })
+  const start = screen.getByRole('button', { name: '対戦をはじめる' }) as HTMLButtonElement
+  let renderFrame!: FrameRequestCallback
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    renderFrame = callback
+    return 1
+  })
+  try {
+    fireEvent.click(start)
+    expect(frame).toHaveBeenCalledOnce()
+    expect(start.disabled).toBe(true)
+    fireEvent.click(start)
+    expect(reader.resume).toHaveBeenCalledOnce()
+    expect(screen.queryByText('暗記時間')).toBeNull()
+    await act(async () => renderFrame(16))
+    expect(screen.getByText('暗記時間')).toBeTruthy()
+  } finally {
+    frame.mockRestore()
+  }
+})
+
+it('履歴を復元済みの対戦では配札前の準備画面を作らない', async () => {
+  await act(async () => {
+    render(<App poems={poems} />)
+  })
+  const create = vi.spyOn(document, 'createElement')
+  await act(async () => {
+    click('対戦をはじめる')
+  })
+  await screen.findByText('暗記時間')
+  const created = create.mock.results.filter(({ value }) => value.tagName === 'MAIN')
+  create.mockRestore()
+  expect(created).toHaveLength(1)
+})
+
+it('音声の起動を待たずに配札し、起動が完了するまで再生と判定は待つ', async () => {
+  let activate!: () => void
+  reader.resume.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      activate = resolve
+    }),
+  )
+  render(<App poems={poems} />)
+  await act(async () => {
+    click('対戦をはじめる')
+  })
+  expect(await screen.findAllByRole('button', { name: /のふだ/ })).toHaveLength(20)
+  click('暗記を終える')
+  expect(screen.getByText('読み上げを準備しています…')).toBeTruthy()
+  expect(reader.play).not.toHaveBeenCalled()
+  click('あのふだ')
+  expect(reader.cue).not.toHaveBeenCalled()
+  await act(async () => activate())
+  expect(reader.play).toHaveBeenCalledOnce()
+})
+
+it('配札直後に対戦を離れたら遅い音声起動の失敗でホームを上書きしない', async () => {
+  let fail!: () => void
+  reader.resume.mockReturnValueOnce(
+    new Promise<void>((_, reject) => {
+      fail = () => reject(new Error())
+    }),
+  )
+  render(<App poems={poems} />)
+  await act(async () => {
+    click('対戦をはじめる')
+  })
+  await screen.findByText('暗記時間')
+  click('一時停止')
+  click('対戦をやめる')
+  await act(async () => fail())
+  expect(screen.getByText('対戦をはじめる')).toBeTruthy()
+  expect(reader.close).toHaveBeenCalledOnce()
+})
+
 it('音声を再生できない場合はホームに戻れる', async () => {
   reader.resume.mockRejectedValueOnce(new Error())
   render(<App poems={poems} />)
@@ -120,6 +200,7 @@ it('起動直後に対戦を押しても、履歴の復元後に正しいレベ�
   })
   expect(reader.resume).toHaveBeenCalled()
   expect(reader.load).not.toHaveBeenCalled()
+  expect(prepared).toHaveBeenCalledWith(poems[0].id)
   await act(async () =>
     resolveHistory([{ color: '青', level: 20, automatic: true, player: 5, cpu: 12, won: false, rounds: [] }]),
   )
@@ -351,12 +432,14 @@ it('20枚の位置を保ち、誤答しても取り直して全札の時間を�
   click('練習をはじめる')
   await screen.findByText('1 / 20 首目')
   expect(screen.getAllByRole('button', { name: /のふだ/ })).toHaveLength(20)
+  const last = screen.getByRole('button', { name: 'とのふだ' })
   click('いのふだ')
   expect(screen.getByText('1 / 20 首目')).toBeTruthy()
   expect(screen.getByText(/もう一度選ぼう/)).toBeTruthy()
   for (const [i, p] of poems.entries()) {
     await screen.findByText(`${i + 1} / 20 首目`)
     expect(screen.getAllByRole('button', { name: /のふだ/ })).toHaveLength(20 - i)
+    expect(last.isConnected).toBe(true)
     click(p.lower)
   }
   expect(saveResult).toHaveBeenCalledTimes(20)
@@ -400,6 +483,9 @@ it('下の句からの完走は専用ランキングに残し、通常練習の�
     await screen.findByText(p.lower)
     click(p.upper)
   }
+  // 最後の札のタッチを離した位置に結果画面のボタンが現れても起動しない。
+  const battle = screen.getByRole('button', { name: 'この色で対戦' })
+  fireEvent.click(battle, { detail: 1 })
   expect(screen.getByText('0:30.00')).toBeTruthy()
   expect(saveResult).not.toHaveBeenCalled()
   expect(screen.queryByText(/星がついた札/)).toBeNull()

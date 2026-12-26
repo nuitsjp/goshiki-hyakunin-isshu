@@ -101,9 +101,12 @@ function Lessons(props: LessonsProps) {
     }
     setRounds(played)
   }
-  const previous = history.filter(
-    (e): e is Result => 'rounds' in e && e.special === 'pair' && e.color === cards[0].color,
-  )
+  let best = total
+  if (!target && kind === 'pair') {
+    for (const entry of history)
+      if ('rounds' in entry && entry.special === 'pair' && entry.color === cards[0].color)
+        best = Math.max(best, entry.player)
+  }
   return (
     <main className={s.field}>
       <header>
@@ -132,7 +135,7 @@ function Lessons(props: LessonsProps) {
           <strong>
             {kind === 'pair' ? '一度で取れた札' : '自力で取れた札'}　{total}枚 / {queue.length}枚
           </strong>
-          {kind === 'pair' && <p>家族のベスト　{Math.max(total, ...previous.map((p) => p.player))}枚</p>}
+          {kind === 'pair' && <p>家族のベスト　{best}枚</p>}
           <button type="button" className="primary" onClick={retry}>
             もう一度
           </button>
@@ -190,8 +193,8 @@ function Question({
   const [tooSoon, setTooSoon] = useState(false)
   const [ms, setMs] = useState(0)
   const settled = useRef(false)
-  const [prior] = useState(() => bestTime(history, target.id))
-  const [taught] = useState(() => teacher(history, Date.now()).learned.has(target.id))
+  const [prior] = useState(() => (listen ? bestTime(history, target.id) : undefined))
+  const [taught] = useState(() => teach && teacher(history, Date.now()).learned.has(target.id))
   const { ready, failed, retry } = useTrack(reader, target.id, following)
   const { paused, pause, resume } = usePlayback(reader, ready && armed)
   const threshold = target.timing.ends[target.key.length - 1]
@@ -246,9 +249,10 @@ function Question({
   })
   useEffect(() => {
     if (!ready || !armed || paused || stopped || answer || demo === 'taken') return
+    if ((teach && !demo) || (pair && hint)) return
     const timer = window.setInterval(tick, 40)
     return () => window.clearInterval(timer)
-  }, [ready, armed, paused, stopped, answer, demo])
+  }, [ready, armed, paused, stopped, answer, demo, teach, pair, hint])
   if (failed) return <TrackError retry={retry} exit={exit} />
   if (!ready) return <p role="status">読み上げを準備しています…</p>
 

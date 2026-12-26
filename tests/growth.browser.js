@@ -8,7 +8,18 @@ async function _growth(page) {
     const tab = await ctx.newPage()
     const errors = []
     tab.on('pageerror', (error) => errors.push(error.message))
+    const cdp = await ctx.newCDPSession(tab)
+    await cdp.send('Performance.enable')
+    const scriptMs = {}
+    let previous = 0
+    const split = async (name) => {
+      const { metrics } = await cdp.send('Performance.getMetrics')
+      const now = metrics.find((m) => m.name === 'ScriptDuration').value * 1000
+      scriptMs[name] = now - previous
+      previous = now
+    }
     await tab.goto(page.url())
+    await split('初期化')
     const button = (name) => tab.getByRole('button', { name, exact: true })
     const tap = (name) => button(name).tap({ timeout: 4000 })
     const see = async (label) => {
@@ -31,6 +42,7 @@ async function _growth(page) {
     await see('Lv.67')
     await auto.tap()
     await see('Lv.1')
+    await split('設定と再読込')
     await tap('図鑑')
     const answers = await tab
       .locator('button[aria-label^="「"]')
@@ -40,6 +52,7 @@ async function _growth(page) {
         ),
       )
     if (Object.keys(answers).length !== 20) throw Error('図鑑の札が20枚揃いません')
+    await split('図鑑')
     await tap('対戦')
     await tab.getByText('今日のミッション').tap()
     await tap('3枚だけ練習')
@@ -54,6 +67,7 @@ async function _growth(page) {
       await see('2 / 3')
       if (i === 0) await tap('もう一度練習')
     }
+    await split('ミッションと3枚練習2回')
     await tap('この色で対戦')
     await see('暗記時間')
     await see('Lv.2')
@@ -74,6 +88,7 @@ async function _growth(page) {
     }
     await see('ぜんぶ達成！')
     await see('あなたの勝ち！')
+    await split('対戦と結果')
     const level = await tab.getByText(/次は Lv\./).textContent()
     await tab.reload()
     await see('ぜんぶ達成！')
@@ -81,6 +96,7 @@ async function _growth(page) {
     await tap('図鑑')
     const count = await tab.getByRole('progressbar').first().getAttribute('aria-label')
     if (Number(count.match(/\d+/)?.[0]) < 17) throw Error('図鑑の記録を読み直せません')
+    await split('図鑑復元')
     const firstKey = Object.keys(answers)[0]
     await tap(`「${firstKey}」を練習`)
     await see('1 / 1 首目')
@@ -99,6 +115,7 @@ async function _growth(page) {
     await tap('ホームに戻る')
     await tap('図鑑')
     if (await tab.getByText('復習', { exact: true }).count()) throw Error('復習印が消えません')
+    await split('1枚練習と復習')
     await tap('成績')
     await tap('練習の記録')
     await see('7 / 8問')
@@ -107,8 +124,9 @@ async function _growth(page) {
     await see('1 / 3 首目')
     if ((await tab.locator('button[data-color="オレンジ"]').count()) !== 4)
       throw Error('練習成績から選んだ色で始まりません')
+    await split('練習成績と別色')
     if (errors.length) throw Error(errors.join('\n'))
-    return { level, count, missions: 3, review: '練習の中断・再開と復習を確認' }
+    return { scriptMs, level, count, missions: 3, review: '練習の中断・再開と復習を確認' }
   } finally {
     await ctx.close()
   }

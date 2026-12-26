@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatTime, Ranking, saveTime } from './Ranking'
 import { ArrowLeft, ChevronRight, Lightbulb, Volume2 } from 'lucide-react'
-import { Fuda, usePlayback, type Session } from './Arena'
+import { BoardCard, useCardSelection, usePlayback, type Session } from './Arena'
 import { TrackError, useTrack } from './Track'
 import { Modal, SoundButton } from './Lobby'
 import { shuffle, type Poem } from './game'
@@ -45,6 +45,7 @@ export function Practice({
   const [total, setTotal] = useState(0)
   const [saveFailed, setSaveFailed] = useState(false)
   const full = !ids
+  const pressed = useRef(false)
   const course = { color: cards[0].color, reverse, rankingId }
 
   function restart() {
@@ -70,7 +71,7 @@ export function Practice({
       </header>
       {target ? (
         <Question
-          key={index}
+          key={full ? 'board' : index}
           target={target}
           cards={cards}
           board={board}
@@ -98,7 +99,17 @@ export function Practice({
           }}
         />
       ) : (
-        <section className={s.end}>
+        <section
+          className={s.end}
+          onPointerDownCapture={() => {
+            pressed.current = true
+          }}
+          onClickCapture={(event) => {
+            // 最後の札を離した場所に現れたボタンへの合成クリックを無視する。
+            if (event.detail && !pressed.current) event.stopPropagation()
+            pressed.current = false
+          }}
+        >
           <img src="/usagi.webp" alt="" width="76" height="76" />
           <h1>練習おつかれさま！</h1>
           {full && <h2>タイム {formatTime(total)}</h2>}
@@ -168,6 +179,7 @@ function Question({
   const elapsedBeforeReplay = useRef(0)
   const answered = useRef(false)
   const correct = selection === target.id
+  const select = useCardSelection(choose)
 
   const { ready, failed, retry } = useTrack(reader, target.id, following)
   const offset = reverse ? target.timing.lower : 0
@@ -197,9 +209,16 @@ function Question({
         hint: hintUsed,
         at: Date.now(),
       })
-    setSelection(id)
     reader.cue(isCorrect ? 'player' : 'fault')
-    if (board && isCorrect) next(selection === undefined, ms)
+    if (board && isCorrect) {
+      // 残りの取り札を同じ位置に残し、次の歌の回答状態だけを初期化する。
+      setSelection(undefined)
+      setHint(false)
+      setHintUsed(false)
+      elapsedBeforeReplay.current = 0
+      answered.current = false
+      next(selection === undefined, ms)
+    } else setSelection(id)
   }
 
   function replay() {
@@ -235,24 +254,24 @@ function Question({
           <p>{hint || selection !== undefined ? target.upper : '決まり字に合う札を選ぼう'}</p>
         </>
       )}
-      <div className={board ? s.field : s.options}>
+      <fieldset className={board ? s.field : s.options} disabled={!ready} aria-label="取り札">
         {options.map((card) => {
           if (board && !remaining.includes(card)) return <span key={card.id} />
           let status: string | undefined
           if (!board && selection !== undefined && card === target) status = 'player'
           if (!correct && card.id === selection) status = 'wrong'
           return (
-            <Fuda
+            <BoardCard
               key={card.id}
               card={card}
               upper={reverse}
-              select={choose}
-              disabled={!ready || paused || (!board && selection !== undefined)}
+              select={select}
+              disabled={paused || (!board && selection !== undefined)}
               status={status}
             />
           )
         })}
-      </div>
+      </fieldset>
       {!board && selection !== undefined ? (
         <>
           <div className={s.feedback} role="status">

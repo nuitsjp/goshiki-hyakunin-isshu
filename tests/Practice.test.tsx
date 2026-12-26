@@ -52,6 +52,48 @@ it('苦手な札に絞った練習で間違えた札だけをもう一度練習�
   expect(exit).toHaveBeenCalledOnce()
 })
 
+it('20枚練習で次の歌に進む間は残り札の本文を読み直さず、読み込み中の回答を受け付けない', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.999)
+  const reader = mockReader()
+  const answer = vi.fn()
+  const lower = vi.fn(() => poems[6].lower)
+  const cards = [...poems]
+  cards[6] = {
+    ...poems[6],
+    get lower() {
+      return lower()
+    },
+  }
+  render(
+    <Practice
+      cards={cards}
+      exit={vi.fn()}
+      reader={reader}
+      muted={false}
+      toggle={vi.fn()}
+      onAnswer={answer}
+      battle={vi.fn()}
+    />,
+  )
+  await screen.findByText('1 / 20 首目')
+  let ready!: () => void
+  reader.load.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      ready = resolve
+    }),
+  )
+  lower.mockClear()
+  click('あのふだ')
+  const second = screen.getByRole('button', { name: 'いのふだ' })
+  expect(second.matches(':disabled')).toBe(true)
+  fireEvent.pointerDown(second, { button: 0, isPrimary: true })
+  expect(answer).toHaveBeenCalledOnce()
+  await act(async () => ready())
+  expect(lower).not.toHaveBeenCalled()
+  click('いのふだ')
+  expect(answer).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2, correct: true }))
+})
+
 it('全20枚の練習を開始できる', async () => {
   render(
     <Practice

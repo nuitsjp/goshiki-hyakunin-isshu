@@ -1,7 +1,7 @@
 import { voiceUrl, type Voice } from './voices'
 
 export class Reader {
-  private context = new AudioContext()
+  private context = new AudioContext({ sampleRate: 24000 })
   private volume = this.context.createGain()
   private controller = new AbortController()
   private buffer!: AudioBuffer
@@ -9,8 +9,18 @@ export class Reader {
   private current?: AudioBufferSourceNode
   private start = 0
 
-  constructor(private readonly voice: Voice) {
+  constructor(
+    private readonly voice: Voice,
+    first?: number,
+  ) {
     this.volume.connect(this.context.destination)
+    if (first) this.prefetch(first)
+  }
+
+  private prefetch(id: number) {
+    this.next = { id, audio: this.decode(id) }
+    // 次の歌を使うときに同じPromiseを待ってエラーを通知する。
+    this.next.audio.catch(() => {})
   }
 
   private async decode(id: number) {
@@ -27,9 +37,7 @@ export class Reader {
     this.next = undefined
     this.buffer = await current
     this.controller.signal.throwIfAborted()
-    if (next) this.next = { id: next, audio: this.decode(next) }
-    // 次の歌を使うときに同じPromiseを待ってエラーを通知する。
-    this.next?.audio.catch(() => {})
+    if (next) this.prefetch(next)
   }
 
   get elapsed() {

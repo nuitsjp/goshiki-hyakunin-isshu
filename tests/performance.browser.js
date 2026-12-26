@@ -19,7 +19,13 @@ async function _measure(page) {
     await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
     await session.send('Performance.enable')
     await tab.addInitScript(() => {
-      const m = {}
+      const m = { polls: 0 }
+      const every = window.setInterval
+      window.setInterval = (fn, ms, ...args) =>
+        every(() => {
+          if (ms === 40 && m.feedback) m.polls++
+          fn(...args)
+        }, ms)
       window.measure = m
       new PerformanceObserver((list) => {
         m.lcp = list.getEntries().at(-1).startTime
@@ -106,6 +112,8 @@ async function _measure(page) {
         board: m.board - m.click,
         play: m.play - m.click,
         tap: m.feedback - m.tap,
+        polls: m.polls,
+        throughTapBytes: performance.getEntriesByType('resource').reduce((n, x) => n + x.encodedBodySize, 0),
         decoded: m.decoded,
         pcm: m.pcm,
         voiceBytes: voices.reduce((n, x) => n + x.encodedBodySize, 0),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, Circle, Crown, Flower, Star, BookOpen, CircleCheck, Swords } from 'lucide-react'
 import { colors, type Color, type Poem } from './game'
 import type { Entry } from './records'
-import { book, daily, jstDayStart, reviewIds } from './progress'
+import { type Mark, daily, jstDayStart, reviewIds } from './progress'
 import s from './Collection.module.css'
 
 type Study = (ids: number[]) => void
@@ -71,14 +71,12 @@ export function Missions({
 
 type Props = {
   openScroll?: () => void
-  poems: Poem[]
+  marks: Mark[]
   color: Color
   choose: (color: Color) => void
   study: Study
-  history: Entry[]
 }
-export function Collection({ openScroll, poems, color, choose, study, history }: Props) {
-  const all = useMemo(() => book(poems, history), [poems, history])
+export function Collection({ openScroll, marks: all, color, choose, study }: Props) {
   const learned = all.filter((mark) => mark.stars >= 2)
   const marks = all.filter((mark) => mark.card.color === color)
   const review = reviewIds(marks)

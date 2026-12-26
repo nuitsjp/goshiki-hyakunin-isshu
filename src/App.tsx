@@ -1,4 +1,14 @@
-import { lazy, Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
+import {
+  useCallback,
+  lazy,
+  Suspense,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+} from 'react'
 import { Lobby, type Manual, type Selection } from './Lobby'
 import { Arena } from './Arena'
 import { Results } from './Study'
@@ -11,7 +21,7 @@ import { Reader } from './sound'
 import { loadResults, saveResult, type Entry, type Result } from './records'
 import { recommend } from './recommend'
 import { book } from './progress'
-import { colors, type Color, type Poem } from './game'
+import { colors, shuffle, type Color, type Poem } from './game'
 import { append, changeLevel, readPlayer } from './cloud'
 import { useFamily } from './useFamily'
 
@@ -21,7 +31,7 @@ type Screen =
   | 'loading'
   | 'saving'
   | 'error'
-  | { reader: Reader; level: number; automatic: boolean }
+  | { reader: Reader; level: number; automatic: boolean; order?: Poem[]; activation?: Promise<boolean> }
   | { result: Result }
 
 const levelKey = (color: Color) => `karuta-level-${color}`
@@ -73,26 +83,34 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
   )
   const [screen, setScreen] = useState<Screen>('home')
   const [selection, setSelection] = useState<Selection>({ mode: 'battle', color: '青' })
-  const restoring = useRef<Promise<{ history: Entry[]; manual?: Manual; version?: number }> | null>(null)
+  const [restoring, setRestoring] = useState<Promise<{
+    history: Entry[]
+    manual?: Manual
+    version?: number
+  }> | null>(null)
   const [history, setHistory] = useState<Entry[]>([])
   const [manual, setManual] = useState<Manual>({})
   const [muted, setMuted] = useState(false)
   const [storageProblem, setStorageProblem] = useState(false)
   const session = typeof screen === 'object' && 'reader' in screen ? screen : undefined
   const reader = session?.reader
-  const cards = poems.filter((card) => card.color === selection.color)
+  const cards = useMemo(
+    () => poems.filter((card) => card.color === selection.color),
+    [poems, selection.color],
+  )
   const atHome = screen === 'home'
   const edited = useRef(0)
 
-  // ホームを操作できるようになる前に読み込みを開始し、最初の対戦まで結果を保持する。
+  // ホームに戻るたびに家族の成績を読み直す。
   useLayoutEffect(() => {
     if (!profile || !atHome) return
     let active = true
     const before = edited.current
-    restoring.current = readPlayer(profile)
+    const pending = readPlayer(profile)
       .then((saved) => {
         if (active) {
           setHistory(saved.history)
+          setRestoring(null)
           if (before === edited.current) setManual(saved.manual)
         }
         return { history: saved.history, manual: saved.manual, version: before }
@@ -101,6 +119,7 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
         setStorageProblem(true)
         return { history: [] }
       })
+    setRestoring(pending)
     return () => {
       active = false
     }
@@ -118,13 +137,17 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
     } catch {
       setStorageProblem(true)
     }
-    restoring.current = loadResults()
+    const pending = loadResults()
       .then((history) => ({ history }))
       .catch(() => {
         setStorageProblem(true)
         return { history: [] }
       })
-    void restoring.current.then((saved) => setHistory(saved.history))
+    setRestoring(pending)
+    void pending.then((saved) => {
+      setHistory(saved.history)
+      setRestoring(null)
+    })
   }, [profile])
 
   useEffect(
@@ -133,6 +156,15 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
     },
     [reader],
   )
+
+  useEffect(() => {
+    session?.activation?.then((ok) => {
+      setScreen((current) => {
+        if (current !== session) return current
+        return ok ? { ...session, activation: undefined } : 'error'
+      })
+    })
+  }, [session])
 
   function setLevel(color: Color, level?: number) {
     setManual({ ...manual, [color]: level })
@@ -154,30 +186,40 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
 
   async function start(request: Selection) {
     family.startGame()
-    const saved = restoring.current
-    restoring.current = null
-    setSelection(request)
-    setScreen('loading')
+    const saved = restoring
+    setRestoring(null)
+    const dealNow = atHome && request.mode === 'battle' && !saved
+    if (!dealNow) setScreen('loading')
     let voice: Reader | undefined
     try {
-      voice = new Reader(speaker)
+      const deck = poems.filter((card) => card.color === request.color)
+      const order = request.mode === 'battle' ? shuffle(deck) : undefined
+      voice = new Reader(speaker, order?.[0].id)
       voice.mute(muted)
-      await voice.resume()
+      // 暗記中は音声の起動を待たずに配札できる。読み上げと判定は起動後に始める。
+      const resumed = voice.resume()
+      const activation = order
+        ? Promise.resolve(resumed).then(
+            () => true,
+            () => false,
+          )
+        : undefined
+      if (!order) await resumed
       const restored = saved ? await saved : undefined
       const current = restored?.history ?? history
       const levels = restored?.version === edited.current ? restored.manual : undefined
       const fixed = (levels ?? manual)[request.color]
       if (restored) setHistory(current)
       if (levels) setManual(levels)
-      const level =
-        fixed ??
-        recommend(
-          poems.filter((card) => card.color === request.color),
-          current,
-        )
-      // 開始操作への応答を優先し、20枚の配札は中断できる更新にする。
-      const next = { reader: voice, level, automatic: fixed === undefined }
-      startTransition(() => setScreen(next))
+      const needsRival =
+        request.mode === 'battle' || request.adventure?.kind === 'trip' || request.adventure?.kind === 'echo'
+      const level = fixed ?? (needsRival ? recommend(deck, current) : 1)
+      const next = { reader: voice, order, level, automatic: fixed === undefined, activation }
+      // ボタンの反応を先に描画し、音声の起動と配札を並行する。
+      if (dealNow) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      setSelection(request)
+      if (dealNow) setScreen(next)
+      else startTransition(() => setScreen(next))
     } catch {
       voice?.close()
       setScreen('error')
@@ -201,10 +243,10 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
     setScreen({ result })
   }
 
-  function toggle() {
+  const toggle = useCallback(() => {
     reader?.mute(!muted)
     setMuted(!muted)
-  }
+  }, [reader, muted])
 
   function home() {
     family.endGame()
@@ -281,7 +323,13 @@ function Play({ poems: originals, family }: { poems: Poem[]; family: ReturnType<
         </Suspense>
       )
     return selection.mode === 'battle' ? (
-      <Arena {...props} level={screen.level} done={(match) => finish(match, screen.automatic)} />
+      <Arena
+        {...props}
+        order={screen.order}
+        activating={!!screen.activation}
+        level={screen.level}
+        done={(match) => finish(match, screen.automatic)}
+      />
     ) : (
       <Practice
         {...props}

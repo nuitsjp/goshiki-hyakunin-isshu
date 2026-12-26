@@ -39,7 +39,10 @@ describe('成績のIndexedDB入出力', () => {
     await saveResult(first)
     await saveResult(second)
 
-    await expect(loadResults()).resolves.toEqual([second, first])
+    const all = vi.spyOn(IDBObjectStore.prototype, 'getAll')
+    const entries = await loadResults()
+    expect(entries).toEqual([second, first])
+    expect(entries).toBe(all.mock.results[0].value.result)
   })
 
   it('練習1問ずつと対戦を同じ順序で残し、対戦だけを抜き出せる', async () => {
@@ -199,4 +202,11 @@ describe('成績の集計', () => {
       highest: 0,
     })
   })
+})
+
+it('対戦数・勝利数・最高レベルを中間配列なしで集計する', () => {
+  const results = [result({ level: 3 }), result({ won: false, level: 9 }), result({ color: '青' })]
+  const filter = vi.spyOn(results, 'filter')
+  expect(summarize(results, 'あか')).toEqual({ games: 2, wins: 1, highest: 3 })
+  expect(filter).not.toHaveBeenCalled()
 })

@@ -346,6 +346,9 @@
 .slider button:where(:enabled:hover) {
   border-color: var(--ink);
 }
+.setup > button:where(:disabled) {
+  opacity: 0.8;
+}
 .slider button:where(:disabled) {
   color: #948873;
 }

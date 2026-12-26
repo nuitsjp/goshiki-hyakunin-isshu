@@ -12,8 +12,18 @@ export type SyncReply = {
   more: boolean
 }
 
+const pairs = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'))
+const digits = new Uint8Array(128)
+for (let i = 0; i < 16; i++) {
+  const digit = i.toString(16)
+  digits[digit.charCodeAt(0)] = i
+  digits[digit.toUpperCase().charCodeAt(0)] = i
+}
+
 export function hex(data: Uint8Array) {
-  return Array.from(data, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  let result = ''
+  for (const byte of data) result += pairs[byte]
+  return result
 }
 
 export function bytes(hex: string) {
@@ -21,6 +31,7 @@ export function bytes(hex: string) {
     throw new RangeError('成績データを読み取れません。')
   }
   const data = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < data.length; i++) data[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  for (let i = 0; i < data.length; i++)
+    data[i] = (digits[hex.charCodeAt(i * 2)] << 4) | digits[hex.charCodeAt(i * 2 + 1)]
   return data
 }

@@ -1,4 +1,14 @@
-import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  useTransition,
+  useCallback,
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -44,7 +54,7 @@ type Props = Settings & {
   poems: Poem[]
   manual: Manual
   setLevel: (color: Color, level?: number) => void
-  start: (choice: Selection) => void
+  start: (choice: Selection) => void | Promise<void>
 }
 
 export function SoundButton({ muted, toggle }: Settings) {
@@ -80,6 +90,16 @@ const tabs = [
   { id: 'book', label: '図鑑', icon: LibraryBig },
   { id: 'stats', label: '成績', icon: Trophy },
 ] as const
+
+function StartButton({ battle, begin }: { battle: boolean; begin: () => void | Promise<void> }) {
+  const [pending, start] = useTransition()
+  return (
+    <button type="button" className="primary" disabled={pending} onClick={() => start(begin)}>
+      {battle ? '対戦をはじめる' : '練習をはじめる'}
+      <ArrowRight />
+    </button>
+  )
+}
 
 function Rival({ level, manual, change }: { level: number; manual: boolean; change: (n?: number) => void }) {
   const { known } = rival(level)
@@ -198,23 +218,23 @@ export function Lobby({
   const suggested = useMemo(() => recommend(cards, history), [cards, history])
   const level = manual[color] ?? suggested
   const marks = useMemo(() => book(poems, history), [poems, history])
-  const weak = reviewIds(marks.filter((m) => m.card.color === color))
+  const weak = useMemo(() => reviewIds(marks.filter((m) => m.card.color === color)), [marks, color])
   const selectedGroup = group === 'weak' && !weak.length ? 'all' : group
   const plan = useDaily(cards, history)
   const battle = page === 'battle'
   const results = useMemo(() => battles(history), [history])
   const study = (ids: number[]) => start({ mode: 'practice', color, ids })
-  function choose(name: Color) {
+  const choose = useCallback((name: Color) => {
     setColor(name)
     setGroup('all')
-  }
+  }, [])
   function begin() {
-    if (battle) start({ color, mode: 'battle' })
+    if (battle) return start({ color, mode: 'battle' })
     else if (selectedGroup === 'all') start({ color, mode: 'practice', reverse: reverse || undefined })
     else study(selectedGroup === 'weak' ? weak : plan.quick)
   }
-  return (
-    <div className={s.lobby}>
+  const header = useMemo(
+    () => (
       <header className={s.header}>
         <div className={s.brand}>
           <img src="/fan.svg" width="46" height="40" alt="" />
@@ -255,13 +275,37 @@ export function Lobby({
           <SoundButton muted={muted} toggle={toggle} />
         </div>
       </header>
+    ),
+    [page, account, muted, toggle],
+  )
+  const colorPicker = useMemo(
+    () => (
+      <fieldset>
+        <legend>札の色</legend>
+        <div className={s.colors}>
+          {colors.map((name, i) => (
+            <button type="button" key={name} aria-pressed={color === name} onClick={() => choose(name)}>
+              <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }}>
+                {color === name && <Check size={22} strokeWidth={3} />}
+              </span>
+              {name}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+    ),
+    [color, choose],
+  )
+  return (
+    <div className={s.lobby}>
+      {header}
       {page === 'play' ? (
         <Suspense fallback={<p className="message">あそびを準備中…</p>}>
           <PlayMenu
             key={topic}
             initial={topic}
             color={color}
-            poems={poems}
+            marks={marks}
             history={history}
             choose={choose}
             start={start}
@@ -274,8 +318,7 @@ export function Lobby({
             setPage('play')
           }}
           color={color}
-          poems={poems}
-          history={history}
+          marks={marks}
           choose={choose}
           study={study}
         />
@@ -344,19 +387,7 @@ export function Lobby({
               五色<em>百人一首</em>
               <span>{battle ? '対戦' : '練習'}</span>
             </h1>
-            <fieldset>
-              <legend>札の色</legend>
-              <div className={s.colors}>
-                {colors.map((name, i) => (
-                  <button type="button" key={name} aria-pressed={color === name} onClick={() => choose(name)}>
-                    <span className={s.print} style={{ backgroundPositionX: `${i * 25}%` }}>
-                      {color === name && <Check size={22} strokeWidth={3} />}
-                    </span>
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            {colorPicker}
             {battle ? (
               <Rival level={level} manual={manual[color] !== undefined} change={(n) => setLevel(color, n)} />
             ) : (
@@ -403,10 +434,7 @@ export function Lobby({
                 </button>
               </div>
             )}
-            <button type="button" className="primary" onClick={begin}>
-              {battle ? '対戦' : '練習'}をはじめる
-              <ArrowRight />
-            </button>
+            <StartButton battle={battle} begin={begin} />
             <Missions plan={plan} study={study} battle={() => start({ color, mode: 'battle' })} />
           </section>
         </main>
