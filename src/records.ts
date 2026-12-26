@@ -95,7 +95,7 @@ export async function loadResults(): Promise<Entry[]> {
     return await new Promise<Entry[]>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, 'readonly')
       const request = transaction.objectStore(STORE_NAME).getAll()
-      request.onsuccess = () => resolve([...(request.result as Entry[])].reverse())
+      request.onsuccess = () => resolve(request.result.reverse())
       request.onerror = () => reject(request.error)
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
@@ -106,11 +106,16 @@ export async function loadResults(): Promise<Entry[]> {
 }
 
 export function summarize(results: Result[], color: string) {
-  const played = results.filter((result) => result.color === color)
-  const won = played.filter((result) => result.won)
-  return {
-    games: played.length,
-    wins: won.length,
-    highest: won.reduce((best, match) => Math.max(best, match.level), 0),
+  let games = 0
+  let wins = 0
+  let highest = 0
+  for (const match of results) {
+    if (match.color !== color) continue
+    games++
+    if (match.won) {
+      wins++
+      highest = Math.max(highest, match.level)
+    }
   }
+  return { games, wins, highest }
 }

@@ -109,6 +109,30 @@ it('暗記の秒数や字幕だけが変わる間は取り札を描画し直さ�
   expect(screen.getByText('あなたが取りました')).toBeTruthy()
 })
 
+it('札を取ると盤面全体で入力を止め、変わらない札の本文は読み直さない', async () => {
+  const lower = vi.fn(() => poems[5].lower)
+  const cards = [...poems]
+  cards[5] = {
+    ...poems[5],
+    get lower() {
+      return lower()
+    },
+  }
+  const { reader } = await setup(cards)
+  click('暗記を終える')
+  lower.mockClear()
+  click('あのふだ')
+  expect(lower).not.toHaveBeenCalled()
+  const second = screen.getByRole('button', { name: 'いのふだ' })
+  expect(second.matches(':disabled')).toBe(true)
+  fireEvent.pointerDown(second, { button: 0, isPrimary: true })
+  expect(reader.cue).toHaveBeenCalledOnce()
+  await next()
+  expect(second.matches(':disabled')).toBe(false)
+  click('いのふだ')
+  expect(reader.cue).toHaveBeenCalledTimes(2)
+})
+
 it('17首の対戦を最後まで進め、結果を一度だけ渡す', async () => {
   const { reader, done } = await setup()
   click('暗記を終える')
@@ -240,6 +264,28 @@ it('初心者は音声の終わりからさらに札を探せる。相手より�
   await tick(60)
   expect(screen.getByText('相手が取りました')).toBeTruthy()
   reader.elapsed = 10100
-  await tick(60)
+  await tick(500)
   expect(screen.getByText('3 / 17 首目')).toBeTruthy()
+})
+
+it('獲得後は40msごとに起きず、再開後も読み終わりに一度だけ次へ進む', async () => {
+  const { reader } = await setup()
+  const elapsed = vi.fn(() => 250)
+  Object.defineProperty(reader, 'elapsed', { get: elapsed })
+  click('暗記を終える')
+  click('あのふだ')
+  elapsed.mockClear()
+  await tick(2000)
+  expect(elapsed).not.toHaveBeenCalled()
+  click('一時停止')
+  await tick(8000)
+  expect(reader.load).toHaveBeenCalledOnce()
+  elapsed.mockReturnValue(2250)
+  click('再開する')
+  elapsed.mockReturnValue(7449)
+  await tick(5200)
+  expect(reader.load).toHaveBeenCalledOnce()
+  elapsed.mockReturnValue(7450)
+  await tick(40)
+  expect(reader.load).toHaveBeenCalledTimes(2)
 })

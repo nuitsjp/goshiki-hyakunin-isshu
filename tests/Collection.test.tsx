@@ -1,6 +1,7 @@
 import { act, renderHook, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
 import { Collection, Missions, useDaily } from '../src/Collection'
+import { book } from '../src/progress'
 import { catalog } from '../src/catalog'
 import timings from '../src/data/timing.json'
 import type { Answer, Result } from '../src/records'
@@ -22,11 +23,10 @@ it('全100首の習得数と色ごとの札の星、王冠、復習印を見せ�
   const change = vi.fn()
   render(
     <Collection
-      poems={poems}
       color="青"
       choose={change}
       study={study}
-      history={[{ ...answer, id: 1, correct: false }, answer, answer, match, match, match]}
+      marks={book(poems, [{ ...answer, id: 1, correct: false }, answer, answer, match, match, match])}
     />,
   )
   expect(screen.getByRole('heading', { name: 'わたしの百首図鑑' })).toBeTruthy()
@@ -75,9 +75,9 @@ it('その日のミッションに3枚練習から挑戦でき、達成時には
 })
 
 it('図鑑で復習の印の意味と消し方を案内し、札の説明からも復習・達成状況と歌を読める', () => {
-  const props = { poems, color: '青' as const, choose: vi.fn(), study: vi.fn() }
+  const props = { color: '青' as const, choose: vi.fn(), study: vi.fn() }
   const missed = { ...answer, id: 1, correct: false }
-  const view = render(<Collection {...props} history={[missed, match, match, match, answer]} />)
+  const view = render(<Collection {...props} marks={book(poems, [missed, match, match, match, answer])} />)
   const guidance = /取り逃した札.*まちがえた札.*対戦で取る.*ヒントなしで正解/
   expect(screen.queryByText(guidance)).toBeTruthy()
   const card = (index: number, status: string) => {
@@ -89,7 +89,7 @@ it('図鑑で復習の印の意味と消し方を案内し、札の説明から�
   }
   expect(card(0, '復習 王冠')).toBeTruthy()
   expect(card(1, '星1つ')).toBeTruthy()
-  view.rerender(<Collection {...props} history={[match, missed, match, match, match, answer]} />)
+  view.rerender(<Collection {...props} marks={book(poems, [match, missed, match, match, match, answer])} />)
   expect(screen.queryByText(guidance)).toBeNull()
   expect(card(0, '王冠')).toBeTruthy()
 })
@@ -136,7 +136,7 @@ it('図鑑で色を切り替えるだけなら、すべての試合を集計し�
       },
     },
   ]
-  const props = { poems, history, choose: vi.fn(), study: vi.fn() }
+  const props = { marks: book(poems, history), choose: vi.fn(), study: vi.fn() }
   const view = render(<Collection {...props} color="青" />)
   expect(read).toHaveBeenCalledOnce()
   view.rerender(<Collection {...props} color="緑" />)

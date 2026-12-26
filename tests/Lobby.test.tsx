@@ -69,6 +69,35 @@ it('音量やレベルに関する操作で全履歴を再集計しない', () =
   view.rerender(lobbyWith(history))
   expect(read).not.toHaveBeenCalled()
 })
+it('レベルだけを変えたときは苦手な札を再検索しない', () => {
+  const color = vi.fn(() => '青' as const)
+  const cards = [...poems]
+  cards[0] = {
+    ...poems[0],
+    get color() {
+      return color()
+    },
+  }
+  const history = [answer]
+  const home = (level: number) => (
+    <Lobby
+      initial={{ color: '青', mode: 'battle' }}
+      poems={cards}
+      history={history}
+      manual={{ 青: level }}
+      setLevel={vi.fn()}
+      start={vi.fn()}
+      muted={false}
+      toggle={vi.fn()}
+    />
+  )
+  const view = render(home(10))
+  color.mockClear()
+  view.rerender(home(11))
+  expect(screen.getByText('Lv.11')).toBeTruthy()
+  expect(color).not.toHaveBeenCalled()
+})
+
 function Home({ start, toggle }: { start: (choice: Selection) => void; toggle: () => void }) {
   const [manual, setManual] = useState<Manual>({})
   return (
@@ -128,6 +157,17 @@ it('初めての色はLv.1、手動とおまかせを色別に切り替えて1�
   fireEvent.click(auto)
   expect(auto.getAttribute('aria-checked')).toBe('false')
 })
+it('配札の更新を始めたら開始ボタンを無効にし、二重起動を防ぐ', () => {
+  setup()
+  const button = screen.getByRole('button', { name: '対戦をはじめる' })
+  const observer = new MutationObserver(() => {})
+  observer.observe(button, { attributes: true, attributeFilter: ['disabled'], attributeOldValue: true })
+  fireEvent.click(button)
+  const changes = observer.takeRecords()
+  observer.disconnect()
+  expect(changes.map((change) => change.oldValue)).toEqual([null, ''])
+})
+
 it('共有からかるた日和のQRコードを表示して閉じられる', () => {
   setup()
   click('共有')
@@ -177,4 +217,25 @@ it('成績・図鑑と練習で同じ札を復習できる', () => {
   click('緑')
   click('練習をはじめる')
   expect(start).toHaveBeenLastCalledWith({ color: '緑', mode: 'practice' })
+})
+
+it('図鑑と遊び一覧はホームで集計した星を使い、古い札の判定を繰り返さない', async () => {
+  const correct = vi.fn(() => true)
+  render(
+    lobbyWith([
+      {
+        ...answer,
+        get correct() {
+          return correct()
+        },
+      },
+    ]),
+  )
+  correct.mockClear()
+  click('図鑑')
+  expect(screen.getByLabelText('星1つ')).toBeTruthy()
+  click('緑 0枚 / 20枚')
+  click('あそぶ')
+  await screen.findByText('1 / 100首')
+  expect(correct).not.toHaveBeenCalled()
 })

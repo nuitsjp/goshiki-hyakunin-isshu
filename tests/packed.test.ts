@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pack, unpack } from '../src/packed.ts'
+import { bytes, hex } from '../src/syncTypes.ts'
 import type { Answer, Result } from '../src/records.ts'
 
 const colors = ['青', 'ピンク', '黄', '緑', 'オレンジ'] as const
@@ -36,6 +37,23 @@ const answer = (overrides: Partial<Answer> = {}): Answer => ({
 })
 
 const expectRangeError = (value: unknown) => expect(() => pack(value)).toThrow(RangeError)
+
+it('同期の16進変換はバイトごとの数値文字列変換を省き、全256値を大小の英字から復元する', () => {
+  const original = Uint8Array.from({ length: 256 }, (_, i) => i)
+  const encoded = Buffer.from(original).toString('hex')
+  const stringify = vi.spyOn(Number.prototype, 'toString')
+  const parse = vi.spyOn(Number, 'parseInt')
+  const result = hex(original)
+  const decoded = bytes(encoded.toUpperCase())
+  const conversions = stringify.mock.calls.length + parse.mock.calls.length
+  stringify.mockRestore()
+  parse.mockRestore()
+  expect(conversions).toBe(0)
+  expect(result).toBe(encoded)
+  expect(decoded).toStrictEqual(original)
+  expect(bytes(encoded)).toStrictEqual(original)
+  for (const bad of ['', '0', '0g', 'ａｂ', '00 0']) expect(() => bytes(bad)).toThrow(RangeError)
+})
 
 describe('成績のバイナリ化', () => {
   it('20問分は時刻の差分で150バイト以内に収まり、端末の時計が戻っても復元できる', () => {

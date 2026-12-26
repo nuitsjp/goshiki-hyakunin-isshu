@@ -158,3 +158,10 @@ it('相手がお休みになったせいで、下の句の後の持ち時間が�
   const resting = { ...beginner, skip: { cpu: true, player: false } }
   expect(decide(resting, 8000, 1).taken).toBe('player')
 })
+
+it('先読みした順で20枚を出題し、うたちゃんも同じ1首目を取る', () => {
+  const order = cards.toReversed()
+  const game = createGame(cards, 1, high, undefined, order)
+  expect(game.remaining).toEqual(order)
+  expect(game.move.id).toBe(order[0].id)
+})

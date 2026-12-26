@@ -1,4 +1,4 @@
-import { battles, type Entry, type Result, type Answer } from './records'
+import type { Entry, Result, Answer } from './records'
 import { jstDayStart } from './progress'
 import { shuffle, type Poem, type Round } from './game'
 
@@ -9,17 +9,25 @@ export type Adventure =
 const day = 86400000
 export function rivals(history: Entry[], color: string, now: number) {
   type Dated = Result & { at: number }
-  const matches = battles(history).filter((r): r is Dated => r.color === color && r.at !== undefined)
   const today = jstDayStart(now)
-  const on = (ago: number) => matches.find((r) => jstDayStart(r.at) === today - ago * day)
-  const best = matches.reduce<Dated | undefined>(
-    (best, m) => (!best || m.player > best.player ? m : best),
-    undefined,
-  )
+  let yesterday: Dated | undefined
+  let weekAgo: Dated | undefined
+  let first: Dated | undefined
+  let best: Dated | undefined
+  for (const entry of history) {
+    if (!('rounds' in entry) || entry.special || entry.color !== color) continue
+    const at = entry.at
+    if (at === undefined) continue
+    const match = entry as Dated
+    if (at >= today - day && at < today) yesterday ??= match
+    if (at >= today - 7 * day && at < today - 6 * day) weekAgo ??= match
+    first = match
+    if (!best || match.player > best.player) best = match
+  }
   return [
-    { label: 'きのう', game: on(1) },
-    { label: '1週間前', game: on(7) },
-    { label: 'はじめての日', game: matches.at(-1) },
+    { label: 'きのう', game: yesterday },
+    { label: '1週間前', game: weekAgo },
+    { label: 'はじめての日', game: first },
     { label: '自己ベスト', game: best },
   ]
 }
@@ -57,7 +65,11 @@ export function teacher(history: Entry[], now: number) {
 }
 
 export function visited(history: Entry[]) {
-  return new Set(history.flatMap((e) => ('id' in e && e.play === 'trip' && e.correct ? [e.id] : [])))
+  const stamps = new Set<number>()
+  for (const entry of history) {
+    if ('id' in entry && entry.play === 'trip' && entry.correct) stamps.add(entry.id)
+  }
+  return stamps
 }
 export function bestTime(history: Entry[], id: number) {
   return history.find(

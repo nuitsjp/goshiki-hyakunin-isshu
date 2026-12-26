@@ -90,3 +90,19 @@ it('教えた札と翌日の復習、旅の到達を記録する', () => {
   expect([...visited([{ ...stamp, correct: false }, a])]).toEqual([])
   expect([...visited([stamp, stamp])]).toEqual([stamp.id])
 })
+
+it('昨日の開始時刻を含み、同点の自己ベストでは新しい方を選び、履歴を一度だけ走査する', () => {
+  const midnight = Date.UTC(2026, 11, 10, 15)
+  const yesterday = { ...match, at: midnight }
+  let reads = 0
+  const old = {
+    ...match,
+    get at() {
+      reads++
+      return midnight - 1
+    },
+  }
+  const records = rivals([match, yesterday, old], '青', at)
+  expect(reads).toBe(1)
+  expect(records.map((r) => r.game)).toEqual([yesterday, undefined, old, match])
+})

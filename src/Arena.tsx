@@ -25,7 +25,13 @@ export type Session = {
   cards: Poem[]
 }
 
-type Match = Session & { replay?: Result['rounds']; level: number; done: (result: Result) => void }
+type Match = Session & {
+  activating?: boolean
+  order?: Poem[]
+  replay?: Result['rounds']
+  level: number
+  done: (result: Result) => void
+}
 
 export function usePlayback(reader: Session['reader'], ready: boolean, offset = 0) {
   const [paused, setPaused] = useState(() => document.hidden)
@@ -121,9 +127,21 @@ type BoardProps = {
   disabled: boolean
 }
 
+export const BoardCard = memo(Fuda)
+
+// 札には同じ関数を渡し、判定には直近の盤面を使う。
+export function useCardSelection(select: ((id: number) => void) | undefined) {
+  const handler = useRef(select)
+  useLayoutEffect(() => {
+    handler.current = select
+  }, [select])
+  return useCallback((id: number) => handler.current?.(id), [])
+}
+
 const Board = memo(function Board({ game, select, peek, settled, disabled }: BoardProps) {
+  const choose = useCardSelection(disabled || settled ? undefined : select)
   return (
-    <section className={s.board} aria-label="取り札">
+    <fieldset className={s.board} aria-label="取り札" disabled={settled}>
       {game.board.map((card, i) => {
         if (!game.remaining.includes(card)) return <span key={card.id} className={s.empty} />
         let status: string | undefined
@@ -131,17 +149,17 @@ const Board = memo(function Board({ game, select, peek, settled, disabled }: Boa
         if (game.wrong.player === card.id || game.wrong.cpu === card.id) status = 'wrong'
         if (settled && game.remaining[0] === card) status = game.taken ?? 'answer'
         return (
-          <Fuda
+          <BoardCard
             key={card.id}
             card={card}
-            select={select}
+            select={choose}
             reverse={i < 10}
             status={status}
             disabled={disabled}
           />
         )
       })}
-    </section>
+    </fieldset>
   )
 })
 
@@ -169,8 +187,8 @@ function feedback(game: Game, finished: boolean) {
   return '読み上げ中'
 }
 
-export function Arena({ cards, replay, level, reader, muted, toggle, done, exit }: Match) {
-  const [game, setGame] = useState(() => createGame(cards, level, Math.random, replay))
+export function Arena({ cards, activating, order, replay, level, reader, muted, toggle, done, exit }: Match) {
+  const [game, setGame] = useState(() => createGame(cards, level, Math.random, replay, order))
   const [seconds, setSeconds] = useState(60)
   const memoryLeft = useRef(60_000)
   const [peek, setPeek] = useState<Poem>()
@@ -181,7 +199,8 @@ export function Arena({ cards, replay, level, reader, muted, toggle, done, exit 
   const decider = game.rounds.length === regulation
   const settled = !!game.taken || timeout
 
-  const { ready, failed, retry } = useTrack(reader, target.id, game.remaining[1]?.id)
+  const { ready: loaded, failed, retry } = useTrack(reader, target.id, game.remaining[1]?.id)
+  const ready = loaded && !activating
   const { paused, pause, resume } = usePlayback(reader, !memorizing && ready)
 
   function next(current: Game) {
@@ -234,10 +253,23 @@ export function Arena({ cards, replay, level, reader, muted, toggle, done, exit 
     else setLine(subtitle(target, elapsed))
   })
 
+  const advanceSettled = useEffectEvent(() => next(game))
+
   useEffect(() => {
     if (paused || failed) return
     if (!memorizing) {
       if (!ready) return
+      if (settled) {
+        // 獲得後と時間切れ後は入力も字幕も変わらない。中断や音声時計の遅れも考慮する。
+        const end = finishAt(game)
+        let timer = window.setTimeout(waitForEnd, Math.max(40, end - reader.elapsed))
+        function waitForEnd() {
+          const left = end - reader.elapsed
+          if (left <= 0) advanceSettled()
+          else timer = window.setTimeout(waitForEnd, Math.max(10, left))
+        }
+        return () => window.clearTimeout(timer)
+      }
       const timer = window.setInterval(tick, 40)
       return () => window.clearInterval(timer)
     }
@@ -255,10 +287,10 @@ export function Arena({ cards, replay, level, reader, muted, toggle, done, exit 
       window.clearInterval(timer)
       window.clearTimeout(alarm)
     }
-  }, [paused, memorizing, ready, failed])
+  }, [paused, memorizing, ready, failed, settled, game, reader])
 
   if (failed) return <TrackError retry={retry} exit={exit} />
-  const disabled = paused || (!memorizing && (!ready || settled || game.skip.player || !!game.wrong.player))
+  const disabled = paused || (!memorizing && (!ready || game.skip.player || !!game.wrong.player))
   return (
     <main className={s.arena}>
       <div className={s.frame}>

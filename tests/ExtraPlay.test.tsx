@@ -93,9 +93,12 @@ it('うたちゃんに教えた歌を、本人がお手本で取る。音声失�
   reader.load.mockRejectedValueOnce(Error())
   click('あさを教える')
   await see('もう一度読み込む')
+  const timer = vi.spyOn(window, 'setInterval')
   click('もう一度読み込む')
   await see('ヒント')
   expect(screen.getByText(/つづきの札をえらんで/)).toBeTruthy()
+  expect(timer.mock.calls.some(([, delay]) => delay === 40)).toBe(false)
+  timer.mockRestore()
   click('ヒント')
   click(cards[0].lower)
   expect(saveResult).toHaveBeenCalledWith(expect.objectContaining({ id: 1, play: 'teach', hint: true }))
@@ -175,7 +178,21 @@ it('旅先で対戦し、時間切れの後で勝って思い出を受け取る'
   expect(btn(/竜田川へ/)).toHaveProperty('disabled', false)
 })
 it('親子が17枚集めたときだけ、ヒントと取り直しを除いた記録を残す', async () => {
-  await open('かぞくで協力かるた')
+  const inspect = vi.fn(() => 'listen' as const)
+  await open('かぞくで協力かるた', [
+    {
+      id: 1,
+      get play() {
+        return inspect()
+      },
+      at: 1,
+      hint: false,
+      color: '青',
+      correct: true,
+      ms: 450,
+    },
+  ])
+  inspect.mockClear()
   click('はじめる')
   for (let i = 0; i < 17; i++) {
     await see('札をひらく')
@@ -185,6 +202,7 @@ it('親子が17枚集めたときだけ、ヒントと取り直しを除いた�
     click(cards[i].lower)
     click(i === 16 ? '結果を見る' : '次の歌へ')
   }
+  expect(inspect).not.toHaveBeenCalled()
   expect(screen.getByText(/一度で取れた札.*15枚/)).toBeTruthy()
   expect(saveResult).toHaveBeenCalledTimes(1)
   expect(saveResult).toHaveBeenCalledWith(expect.objectContaining({ special: 'pair', player: 15 }))

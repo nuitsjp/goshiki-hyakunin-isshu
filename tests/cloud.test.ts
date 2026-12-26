@@ -296,6 +296,93 @@ it('ゲスト成績を一度だけ取り込み、通信中に別タブで増え�
   expect(await loadResults()).toEqual([])
 })
 
+it('取り込み待ちはゲストの履歴を複製せず、確認した範囲だけを再送する', async () => {
+  const db = await openDB('goshiki-hyakunin-isshu-records', 2)
+  const tx = db.transaction('results', 'readwrite')
+  for (let i = 1; i <= 51; i++) await tx.store.add(answer(i), i * 2)
+  await tx.done
+  const { through } = await guestSummary()
+  await saveResult(answer(999))
+  await append(a, answer(0))
+  await importGuest(a, through)
+  const { queue } = await db.get('profiles', a.player)
+  db.close()
+  expect(queue).toHaveLength(3)
+  for (const group of queue.slice(1)) expect(group).not.toHaveProperty('entries')
+  await append(a, answer(52))
+  const expected = Array.from({ length: 53 }, (_, i) => answer(52 - i))
+  expect((await readPlayer(a)).history).toStrictEqual(expected)
+  let sent: SyncRequest | undefined
+  await expect(
+    synchronize(a, async (req) => {
+      sent = req
+      throw Error('中断')
+    }),
+  ).rejects.toThrow('中断')
+  await synchronize(a, async (req) => {
+    expect(req).toEqual(sent)
+    expect(req.blocks?.map((b) => unpack(Buffer.from(b.data, 'hex')).length)).toEqual([1, 50, 1, 1])
+    return reply(req)
+  })
+  expect((await readPlayer(a)).history).toStrictEqual(expected)
+  expect(await loadResults()).toEqual([answer(999)])
+})
+
+it('ゲストの各組は1回の通信につきまとめて一度だけ読み、送信した内容と照合する', async () => {
+  for (let i = 0; i < 101; i++) await saveResult(answer(i))
+  const { through } = await guestSummary()
+  const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll')
+  try {
+    await importGuest(a, through)
+    await synchronize(a, async (req) => {
+      const result = reply(req)
+      for (const block of result.blocks) block.data = block.data.toUpperCase()
+      return result
+    })
+    expect(
+      getAll.mock.instances.filter((store) => store instanceof IDBObjectStore && store.name === 'results'),
+    ).toHaveLength(1)
+  } finally {
+    getAll.mockRestore()
+  }
+  expect((await readPlayer(a)).history).toHaveLength(101)
+})
+
+it('別タブが取り込みを始めた後に先行する同期が返っても、ゲストの原文と照合する', async () => {
+  await saveResult(answer(17))
+  await synchronize(a, async (input) => {
+    expect(input.blocks).toHaveLength(0)
+    await importGuest(a, (await guestSummary()).through)
+    let saved = reply(input)
+    await expect(
+      synchronize(a, async (req) => {
+        saved = reply(req)
+        throw Error('応答待ち')
+      }),
+    ).rejects.toThrow('応答待ち')
+    return saved
+  })
+  expect(await loadResults()).toEqual([])
+  expect((await readPlayer(a)).history).toStrictEqual([answer(17)])
+})
+
+it('履歴を含む形式で保存済みの取り込みも同じ送信番号で再開する', async () => {
+  await saveResult(answer(22))
+  const db = await openDB('goshiki-hyakunin-isshu-records', 2)
+  const state = await db.get('profiles', a.player)
+  const key = 'f'.repeat(32)
+  state.queue.push({ key, entries: [answer(22)], guestEnd: 1, sealed: true })
+  await db.put('profiles', state)
+  db.close()
+  expect((await readPlayer(a)).history).toStrictEqual([answer(22)])
+  await synchronize(a, async (input) => {
+    expect(input.blocks?.[0]?.key).toBe(key)
+    return reply(input)
+  })
+  expect(await loadResults()).toEqual([])
+  expect((await readPlayer(a)).history).toStrictEqual([answer(22)])
+})
+
 it('取り込み時に複数回の送信が必要でも、未確認の部分は消さない', async () => {
   const db = await openDB('goshiki-hyakunin-isshu-records', 2)
   const tx = db.transaction('results', 'readwrite')

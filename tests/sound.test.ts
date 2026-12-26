@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Reader } from '../src/sound'
 
-function create(voice: 'fola' | 'nanami' = 'fola') {
+function create(voice: 'fola' | 'nanami' = 'fola', first?: number) {
   const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() }
   const tone = { ...source, stop: vi.fn(), frequency: { value: 0 }, type: '' }
   const gain = { connect: vi.fn(), gain: { value: 1, exponentialRampToValueAtTime: vi.fn() } }
@@ -18,12 +18,12 @@ function create(voice: 'fola' | 'nanami' = 'fola') {
   function fakeAudioContext() {
     return audio
   }
-  vi.stubGlobal('AudioContext', fakeAudioContext)
+  vi.stubGlobal('AudioContext', vi.fn(fakeAudioContext))
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(new ArrayBuffer(2))),
   )
-  return { player: new Reader(voice), audio, source, tone, gain }
+  return { player: new Reader(voice, first), audio, source, tone, gain }
 }
 afterEach(() => vi.unstubAllGlobals())
 
@@ -38,6 +38,7 @@ it('途中から音声を再生したときにも歌の先頭からの時間を�
 
 it('必要な札だけを取得し、再生位置と字幕の時計を同じにする', async () => {
   const { player, audio, source, tone, gain } = create()
+  expect(AudioContext).toHaveBeenCalledWith({ sampleRate: 24000 })
   await player.load(1, 100)
   expect(fetch).toHaveBeenCalledWith(
     '/voice/fola/001.mp3',
@@ -113,4 +114,13 @@ it('設定した読み手で本札と次札の両方を読み込む', async () =
     '/voice/nanami/003.mp3',
     '/voice/nanami/008.mp3',
   ])
+})
+
+it('配札前に最初の1首だけ取得し、配札後の読み込みと共有する', async () => {
+  const { player, audio } = create('nanami', 3)
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/voice/nanami/003.mp3', expect.anything())
+  await player.load(3, 8)
+  await player.load(8)
+  expect(audio.decodeAudioData).toHaveBeenCalledTimes(2)
+  expect(fetch).toHaveBeenCalledTimes(2)
 })

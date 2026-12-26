@@ -1,6 +1,8 @@
 async function _import(page) {
   const origin = 'http://localhost:8788'
-  if (page.url() !== `${origin}/`) throw Error('専用のローカル環境で実行してください。')
+  const days = page.url() === `${origin}/?year` ? 365 : 30
+  const games = days * 5
+  if (days === 30 && page.url() !== `${origin}/`) throw Error('専用のローカル環境で実行してください。')
   const ctx = await page
     .context()
     .browser()
@@ -14,7 +16,7 @@ async function _import(page) {
     await tab.goto(origin, { waitUntil: 'networkidle' })
     if (!(await tab.evaluate(async () => (await (await fetch('/api/family')).json())?.players.length === 0)))
       throw Error('プロフィールのないテスト用家族が必要です。')
-    await tab.evaluate(async () => {
+    await tab.evaluate(async (days) => {
       const db = await new Promise((resolve, reject) => {
         const req = indexedDB.open('goshiki-hyakunin-isshu-records')
         req.onsuccess = () => resolve(req.result)
@@ -28,7 +30,7 @@ async function _import(page) {
         fault: false,
         ms: i < 9 ? 1200 + i * 50 : null,
       }))
-      for (let d = 0; d < 30; d++) {
+      for (let d = 0; d < days; d++) {
         const day = Date.UTC(2025, 0, 1 + d)
         for (let i = 0; i < 50; i++)
           store.add({
@@ -56,7 +58,7 @@ async function _import(page) {
         tx.onabort = () => reject(tx.error)
       })
       db.close()
-    })
+    }, days)
 
     await tab.goto(`${origin}/?family`)
     await tab.getByRole('textbox', { name: 'プロフィール名' }).fill(name)
@@ -83,10 +85,10 @@ async function _import(page) {
     })
     const start = Date.now()
     await click('取り込む')
-    await tab.getByRole('dialog').waitFor({ state: 'hidden', timeout: 40000 })
+    await tab.getByRole('dialog').waitFor({ state: 'hidden', timeout: 90000 })
     const elapsed = Date.now() - start
     await click('成績')
-    await tab.getByText('150戦 150勝', { exact: true }).waitFor()
+    await tab.getByText(`${games}戦 ${games}勝`, { exact: true }).waitFor()
     const check = await tab.evaluate(async () => {
       const db = await new Promise((resolve) => {
         const req = indexedDB.open('goshiki-hyakunin-isshu-records')
@@ -106,7 +108,8 @@ async function _import(page) {
         guest: guest.length,
       }
     })
-    if (check.entries !== 1650 || check.guest || check.blocks !== 33) throw Error(JSON.stringify(check))
+    if (check.entries !== days * 55 || check.guest || check.blocks !== Math.ceil((days * 55) / 50))
+      throw Error(JSON.stringify(check))
     // 計測した端末のIndexedDBを共有せず、もう一つのセッションから再取得する。
     const other = await page
       .context()
@@ -114,12 +117,12 @@ async function _import(page) {
       .newContext({ storageState: '.playwright-cli/karuta-test-two.json' })
     try {
       const second = await other.newPage()
-      second.setDefaultTimeout(7500)
+      second.setDefaultTimeout(20000)
       await second.goto(`${origin}/?family`)
       await second.getByRole('button', { name, exact: true }).click()
       await second.getByRole('dialog').waitFor({ state: 'hidden' })
       await second.getByRole('button', { name: '成績', exact: true }).click()
-      await second.getByText('150戦 150勝', { exact: true }).waitFor()
+      await second.getByText(`${games}戦 ${games}勝`, { exact: true }).waitFor()
       const contents = () => {
         return new Promise((resolve, reject) => {
           const req = indexedDB.open('goshiki-hyakunin-isshu-records')

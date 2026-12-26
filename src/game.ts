@@ -108,6 +108,7 @@ export function createGame(
   level: number,
   random: Random = Math.random,
   replay?: Round[],
+  order?: Poem[],
 ): Game {
   const byId = replay && Object.fromEntries(cards.map((p) => [p.id, p]))
   const setup = {
@@ -117,7 +118,7 @@ export function createGame(
     remaining:
       replay && byId
         ? [...replay.map((r) => byId[r.id]), ...cards.filter((c) => !replay.some((r) => r.id === c.id))]
-        : shuffle(cards, random),
+        : order ?? shuffle(cards, random),
     known: new Set(
       shuffle(cards, random)
         .slice(0, rival(level).known)
